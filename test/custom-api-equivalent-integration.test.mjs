@@ -13,7 +13,7 @@ function loadClient(name, reactOverrides = {}) {
   const req=name=>name==='react'?react:{};req.async=async path=>loadClient(path.replace('./',''),reactOverrides);return contribution.factory(req)
 }
 test('actual shipped client shows explicit estimate while actual subscription resolver stays unpriced', () => {
-  const api = loadClient('client.js').__testBilling
+  const api = loadClient('client.ui.js').__testBilling
   const config = defaultConfig()
   const usage = { byProviderModel: { 'codex:gpt-6.1-sol': { input: 1_000_000, output: 100_000, reasoning: 50_000 } } }
   assert.equal(api.resolveClientPrice('codex', 'gpt-6.1-sol', config).priced, false)
@@ -61,7 +61,7 @@ test('the host strict wire codec preserves estimate settings for the browser', a
 
 
 test('real browser decode and session aggregation preserve model calls for the long-context estimate warning', () => {
-  const api = loadClient('client.js').__testBilling
+  const api = loadClient('client.ui.js').__testBilling
   const key = 'antigravity:gemini-2.5-pro'
   const row = { input: 150_000, output: 10_000, cacheRead: 0, cacheWrite: 0, calls: 1, cost: 0 }
   const decode = () => api.decodeUsage({ ...row, byProviderModel: { [key]: { ...row } } }, 'fixture')

@@ -28,10 +28,14 @@
         let active = true
         setError('')
         if (typeof load !== 'function') return
-        load().then(page => { loadedPages.set(load, page); if (active) setPage(() => page) }, e => { if (active) setError(String(e.message ?? e)) })
+        let pending
+        try { pending = load() } catch (error) { pending = Promise.reject(error) }
+        pending.then(page => { loadedPages.set(load, page); if (active) setPage(() => page) }, e => { if (active) setError(String(e.message ?? e)) })
         return () => { active = false }
       }, [props.api, props.load, retry])
       if (Page) return el(Page, { ...props, formatMoneyUsd, formatTokens, resolveLocale })
+      // Keep the original sidebar usable while this optional presentation loads or fails.
+      if (props.fallback) return el(Fragment, null, props.fallback, error ? el('button', { type: 'button', className: 'cm-btn small', title: error, onClick: () => setRetry(n => n + 1) }, resolveLocale(props.state?.config) === 'en' ? 'Retry icon layout' : '重试图标布局') : null)
       if (props.quiet) return null
       return el('div', { className: error ? '' : 'cm-loading', role: error ? 'alert' : 'status', 'aria-label': resolveLocale(props.state?.config) === 'en' ? 'Loading' : '正在读取' }, error || el(Fragment, null, el('i'), el('i'), el('i')), error ? el('button', { className: 'cm-btn', onClick: () => setRetry(n => n + 1) }, '↻') : null)
     }
@@ -60,12 +64,21 @@
     // 费用明细弹窗:标题栏入口与输入区下方入口共用。
     function CostDetailsDialog(props) {
       const dialog = React.useRef(null)
+      const outsidePress = React.useRef(false)
       useEffect(() => { if (props.open) dialog.current?.showModal() }, [props.open])
       if (!props.open) return null
       const en = resolveLocale(props.state?.config) === 'en'
       const label = costDetailsLabel(en)
       const close = props.onClose
-      return el('dialog', { ref: dialog, role: 'dialog', className: STAT_DIALOG_CLASS, 'aria-label': label, onCancel: close },
+      const outside = event => {
+        if (event.target !== event.currentTarget) return false
+        const box = event.currentTarget.getBoundingClientRect()
+        return event.clientX < box.left || event.clientX >= box.right || event.clientY < box.top || event.clientY >= box.bottom
+      }
+      return el('dialog', { ref: dialog, role: 'dialog', className: STAT_DIALOG_CLASS, 'aria-label': label, onCancel: close,
+        onPointerDown: event => { outsidePress.current = outside(event) },
+        onClick: event => { if (outsidePress.current && outside(event)) close(); outsidePress.current = false },
+      },
         el('header', { className: 'cm-stat-dialog-head' }, el('strong', null, label), el('button', { type: 'button', className: 'cm-btn', autoFocus: true, 'aria-label': en ? 'Close' : '关闭', onClick: close }, '×')),
         el('div', { className: 'cm-stat-dialog-body' }, props.state ? el(BillingStatistics, { key: props.sessionId, state: props.state, api: props.api, sessionId: props.sessionId }) : el('p', { role: props.error ? 'alert' : 'status' }, props.error || (en ? 'Loading…' : '加载中…'), el('button', { type: 'button', className: 'cm-btn', onClick: () => props.api.reload() }, en ? 'Retry' : '重试'))))
     }
@@ -82,7 +95,7 @@
       const label = costDetailsLabel(en)
       const hover = () => warmPage(props.api.loadStatistics, { state, sessionId: props.sessionId })
       return el(Fragment, null,
-        el('button', { type: 'button', className: 'cm-btn cm-stat-entry cm-stat-header', title: label, 'aria-label': label, 'aria-haspopup': 'dialog', onMouseEnter: hover, onFocus: hover, onClick: () => setOpenedId(props.sessionId) }, en ? 'Cost details' : '费用明细'),
+        el('button', { type: 'button', className: 'cm-btn cm-stat-entry cm-stat-header', title: label, 'aria-label': label, 'aria-haspopup': 'dialog', 'data-cm-display': 'session-header', onMouseEnter: hover, onFocus: hover, onClick: () => setOpenedId(props.sessionId) }, en ? 'Cost details' : '费用明细'),
         el(CostDetailsDialog, { open, onClose: () => setOpenedId(null), sessionId: props.sessionId, state, error: snapshot?.error, api: props.api }))
     }
 
@@ -289,12 +302,6 @@
         showId && rawTitle.length > 0 ? el('div', { className: 'cm-sess-id' }, shortId) : null)
     }
 
-    const CURRENCY_PRESETS = {
-      CNY: { symbol: '¥', decimals: 4, exchangeRate: 7.2 },
-      USD: { symbol: '$', decimals: 6, exchangeRate: 1 },
-      EUR: { symbol: '€', decimals: 6, exchangeRate: 0.92 },
-    }
-
     // ── 预算面板(设置页顶部) ──────────────────────────────────────────────
 
     function BudgetPanel(props) {
@@ -413,131 +420,6 @@
           if (Number.isFinite(parsed) && parsed >= 0) onChange(parsed)
         },
       })
-    }
-
-    function PriceInput({ value, entry, path, emptyMode, placeholder, label, title, t, onCommit, plain = false }) {
-      const factor = priceFactor(entry, path)
-      const formatted = value == null ? '' : String(value) + (!plain && (entry.multiplier !== undefined || entry.separateMultipliers) ? ' × ' + factor : '')
-      const [text, setText] = useState(formatted), [invalid, setInvalid] = useState(false)
-      const dirty = useRef(false)
-      useEffect(() => { if (!dirty.current) setText(formatted) }, [formatted])
-      const commit = () => {
-        if (!dirty.current) return
-        const parts = text.trim().split(/\s*[×*xX]\s*/)
-        const number = /^[+]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i
-        if (text.trim() === '') {
-          dirty.current = false; setInvalid(false)
-          if (emptyMode === 'clear') onCommit(null)
-          else setText(formatted)
-          return
-        }
-        if (parts.length > 2 || !parts.every(part => number.test(part) && Number.isFinite(Number(part)))
-          || !Number.isFinite(Number(parts[0]) * (parts.length === 2 ? Number(parts[1]) : factor))) { setInvalid(true); return }
-        dirty.current = false; setInvalid(false)
-        setText(String(Number(parts[0])) + (!plain && (entry.multiplier !== undefined || entry.separateMultipliers || parts.length === 2) ? ' × ' + (parts.length === 2 ? Number(parts[1]) : factor) : ''))
-        onCommit(Number(parts[0]), parts.length === 2 ? Number(parts[1]) : undefined)
-      }
-      return el('input', { className: 'cm-input narrow', type: 'text', value: text,
-        placeholder, 'aria-label': label, 'aria-invalid': invalid,
-        title: invalid ? t('priceMultiplyInvalid') : [title, plain ? '' : t(entry.separateMultipliers ? 'priceMultiplySingle' : 'priceMultiplyAll'), value == null ? '' : '= ' + Number((value * factor).toPrecision(12))].filter(Boolean).join(' · '),
-        onChange: event => { dirty.current = true; setText(event.target.value); setInvalid(false) }, onBlur: commit,
-        onKeyDown: event => {
-          if (event.key === 'Enter') { event.preventDefault(); commit() }
-          if (event.key === 'Escape') { event.stopPropagation(); dirty.current = false; setInvalid(false); setText(formatted) }
-        } })
-    }
-    function setPriceFactor(entry, path, factor) {
-      if (factor !== undefined) {
-        if (entry.separateMultipliers) entry.multipliers = { ...entry.multipliers, [path]: factor }
-        else entry.multiplier = factor
-      }
-    }
-    function priceInput(entry, tier, path, field, label, t, commit, fallback = 0) {
-      const write = field === 'cacheWrite'
-      const value = tier?.[field] ?? (field === 'cacheMiss' ? tier?.input : field === 'cacheHit' ? tier?.cachedInput : undefined) ?? null
-      const fieldLabel = t({ cacheHit: 'flatCached', cacheMiss: 'flatInput', cacheWrite: 'flatCacheWrite', output: 'flatOutput' }[field])
-      return el('label', { className: 'cm-price-cell' }, el('span', { className: 'cm-price-cell-label' }, fieldLabel), el(PriceInput, { entry, value, path: path + '.' + field, t,
-        emptyMode: write || !['base', 'cny'].includes(path) ? 'clear' : 'ignore',
-        placeholder: write ? String(tier?.cacheHit ?? tier?.cachedInput ?? tier?.cacheMiss ?? tier?.input ?? fallback) : undefined,
-        label: label + ' · ' + fieldLabel,
-        title: write ? t('cacheWriteFallback') : undefined, onCommit: commit }))
-    }
-    function multiplierOptions(entry, t, onChange) {
-      return el('div', { className: 'cm-price-multiplier' },
-        el('label', null, el('input', { type: 'checkbox', checked: entry.separateMultipliers === true, onChange: event => onChange(event.target.checked) }), t('priceMultiplySeparate')),
-        el('span', { title: t(entry.separateMultipliers ? 'priceMultiplySingle' : 'priceMultiplyAll') }, t('priceMultiplyHint')))
-    }
-
-    function PriceCard(props) {
-      const { modelId, entry: rawEntry, isDefault, draft, setDraft, t } = props
-      const entry = priceAt(rawEntry)
-      const editablePrice = raw => {
-        const next = { ...priceAt(raw) }
-        if (Array.isArray(raw.rateHistory)) {
-          const past = raw.rateHistory.filter(period => Date.parse(period.before) <= Date.now())
-          if (past.length > 0) next.rateHistory = past
-          else delete next.rateHistory
-        }
-        return next
-      }
-      const write = next => {
-        const prices = isDefault ? { ...draft.prices, default: next }
-          : { ...draft.prices, models: { ...draft.prices.models, [modelId]: next } }
-        setDraft({ ...draft, prices })
-      }
-      const setTier = (tierKey, field, value, factor) => {
-        const raw = isDefault ? draft.prices.default : draft.prices.models[modelId]
-        const next = editablePrice(raw ?? { cacheHit: 0, cacheMiss: 0, output: 0 })
-        const tier = tierKey === 'base' ? next : { ...(next[tierKey] ?? (value === null ? {} : normalizeClientTier(next))) }
-        // 可选写入价清空后恢复读取价；显式 0 保留。基础价其余三项忽略清空。
-        if (value === null) delete tier[field]
-        else tier[field] = Math.max(0, value)
-        if (tierKey !== 'base') {
-          if (Object.keys(tier).length) next[tierKey] = tier
-          else delete next[tierKey]
-        }
-        setPriceFactor(next, tierKey + '.' + field, factor)
-        write(next)
-      }
-      const remove = () => {
-        const models = { ...draft.prices.models }
-        delete models[modelId]
-        setDraft({ ...draft, prices: { ...draft.prices, models } })
-      }
-      const tierRow = (label, tierKey) => {
-        const tier = tierKey === 'base' ? entry : entry[tierKey] ?? null
-        return el('div', { className: 'cm-price-row', key: tierKey },
-          el('span', null, label),
-          ...['cacheMiss', 'cacheHit', 'cacheWrite', 'output'].map(field => el(Fragment, { key: field },
-            priceInput(entry, tier, tierKey, field, label, t, (v, factor) => setTier(tierKey, field, v, factor), entry.cacheHit))))
-      }
-      return el('div', { className: 'cm-price-card' },
-        el('div', { className: 'cm-price-head' },
-          el('span', { className: 'cm-price-name' }, modelId),
-          el('span', { className: 'cm-price-unit' }, draft.prices.currency ?? 'USD'),
-          el(Fragment, null,
-            entry?.legacy === true ? el('span', { className: 'cm-price-legacy' }, t('legacyModel')) : null,
-            isDefault ? el('span', { className: 'cm-price-legacy' }, t('defaultFallback')) : null,
-            isDefault ? null : el('button', { className: 'cm-btn small danger', onClick: remove }, t('remove')))),
-        // 与第三方价格卡一样，分别编辑输入、缓存读写与输出。
-        el('div', { className: 'cm-price-row cm-price-columns' },
-          el('span', null, ''),
-          el('span', null, t('flatInput')), el('span', null, t('flatCached')), el('span', null, t('flatCacheWrite')), el('span', null, t('flatOutput'))),
-        tierRow(t('tierBase'), 'base'),
-        tierRow(t('tierOffPeak'), 'offPeak'),
-        tierRow(t('tierPeak'), 'peak'),
-        multiplierOptions(entry, t, separate => write({ ...rawEntry, separateMultipliers: separate, multipliers: {} })),
-        Array.isArray(rawEntry?.rateHistory) && rawEntry.rateHistory.length > 0
-          ? el('p', { className: 'cm-note' }, t('datedPriceNote')) : null)
-    }
-
-    // ── 厂商展示名(价格表分组标题用) ────────────────────────────────────
-
-    const CATALOG_VENDOR_LABELS = {
-      deepseek: 'DeepSeek', stepfun: 'StepFun', openai: 'OpenAI', anthropic: 'Anthropic', google: 'Google Gemini',
-      moonshot: 'Moonshot (Kimi)', 'z-ai': 'Z.ai / 智谱', xai: 'xAI', alibaba: '阿里云百炼',
-      minimax: 'MiniMax', tencent: '腾讯混元', xiaomi: '小米', upstage: 'Upstage', nvidia: 'NVIDIA', mistral: 'Mistral',
-      meta: 'Meta', meituan: '美团 LongCat', 'opencode-go': 'OpenCode Go',
     }
 
     /** provider 展示名归一:历史请求携带的 'zen' 是错误叫法,统一展示为 'go'。 */
@@ -706,7 +588,7 @@
     function planWindowLabelOf(wk, locale) {
       if (wk === 'fiveHour') return true ? '5-hour' : '5 小时'
       if (wk === 'weekly') return true ? 'This week' : '本周'
-      if (wk === 'monthly') return true ? 'This month' : '本月'
+      if (wk === 'monthly') return locale === 'en' ? 'This month' : '本月'
       if (wk === 'daily') return true ? 'Today' : '当日'
       return wk
     }
@@ -826,16 +708,17 @@
                         const ts = Number(providers[providerId]?.generatedAt) || Number(planStats?.generatedAt) || 0
                         return ts > 0 ? new Date(ts).toLocaleTimeString(true ? 'en-US' : 'zh-CN') : ''
                       })())),
-                  el('table', { className: 'cm-table' },
-                    el('thead', null, el('tr', null,
-                      el('th', null, t('planStatsWindow')),
-                      el('th', { className: 'num' }, t('planStatsPercent')),
-                      el('th', null, t('planStatsLocal')),
-                      el('th', null, t('planStatsPer1')),
-                      el('th', null, t('planStatsFull')),
-                      el('th', null, ''),
-                      el('th', null, ''))),
-                    el('tbody', null, ordered.map(windowRow))))
+                  el('div', { className: 'cm-plan-scroll', tabIndex: 0, role: 'region', 'aria-label': t('planStatsTitle') },
+                    el('table', { className: 'cm-table' },
+                      el('thead', null, el('tr', null,
+                        el('th', null, t('planStatsWindow')),
+                        el('th', { className: 'num' }, t('planStatsPercent')),
+                        el('th', null, t('planStatsLocal')),
+                        el('th', null, t('planStatsPer1')),
+                        el('th', null, t('planStatsFull')),
+                        el('th', null, ''),
+                        el('th', null, ''))),
+                      el('tbody', null, ordered.map(windowRow)))))
               }),
               // 曲线:日/周/月三档粒度切换;条形为满窗估计 token,悬停见每 1% 值与区间明细。
               el('div', { className: 'cm-mstats-h', style: { marginTop: '10px' } }, t('planStatsCurveTitle')),
@@ -866,82 +749,6 @@
           : null)
     }
 
-    /** 已挂载的第三方模型价格卡(与 DeepSeek 卡片同区展示,可编辑/取消挂载)。
-     *  OpenRouter 条目若价格已偏离同步基线,标注「已自定义」并提供交回自动同步的入口。
-     *  锁定判定由宿主下发(state.priceLockIds,与刷新跳过覆盖同源),前端不自行推断。 */
-    function ProviderPriceCard(props) {
-      const { provider, modelId, entry, draft, setDraft, t, api, lockedIds, releaseDisabled } = props
-      const locked = Array.isArray(lockedIds) && lockedIds.includes(modelId)
-      const [releasing, setReleasing] = useState(false), [lockError, setLockError] = useState('')
-      const releaseLock = async () => {
-        if (releasing || releaseDisabled) return
-        setReleasing(true); setLockError('')
-        try { await api.releasePriceLock(modelId) }
-        catch (error) { setLockError(String(error.message ?? error)) }
-        finally { setReleasing(false) }
-      }
-      const writeModels = models => {
-        const providers = { ...(draft.prices.providers ?? {}) }
-        const table = providers[provider] ?? {}
-        providers[provider] = { ...table, models }
-        setDraft({ ...draft, prices: { ...draft.prices, providers } })
-      }
-      const setNum = (field, value, factor) => {
-        if (draft === null) return
-        const models = { ...((draft.prices.providers ?? {})[provider]?.models ?? {}) }
-        models[modelId] = { ...(models[modelId] ?? {}), [field]: Math.max(0, value) }
-        if (value === null) delete models[modelId][field]
-        // Canonical aliases may be present in imported price tables.
-        if (field === 'input') delete models[modelId].cacheMiss
-        if (field === 'cachedInput') { delete models[modelId].cacheHit; delete models[modelId].cacheRead }
-        setPriceFactor(models[modelId], 'base.' + ({ input: 'cacheMiss', cachedInput: 'cacheHit' }[field] ?? field), factor)
-        writeModels(models)
-      }
-      const setCny = (field, value, factor) => {
-        if (draft === null) return
-        const models = { ...((draft.prices.providers ?? {})[provider]?.models ?? {}) }
-        const current = models[modelId] ?? {}
-        models[modelId] = { ...current, cny: { ...current.cny, [field]: Math.max(0, value) } }
-        if (value === null) delete models[modelId].cny[field]
-        setPriceFactor(models[modelId], 'cny.' + field, factor)
-        writeModels(models)
-      }
-      const remove = () => {
-        if (draft === null) return
-        const models = { ...((draft.prices.providers ?? {})[provider]?.models ?? {}) }
-        delete models[modelId]
-        writeModels(models)
-      }
-      return el('div', { className: 'cm-price-card' },
-        el('div', { className: 'cm-price-head' },
-          el('span', { className: 'cm-price-name' }, modelId),
-          el('span', { className: 'cm-price-unit' }, entry.cny ? 'USD / CNY' : 'USD'),
-          el(Fragment, null,
-            entry?.unpriced === true ? el('span', { className: 'cm-price-legacy' }, t('catalogUnpriced')) : null,
-            locked ? el('span', { className: 'cm-price-locked', title: t('priceLockHint') }, t('priceLockBadge')) : null,
-            locked && typeof api?.releasePriceLock === 'function'
-              ? el('button', { className: 'cm-btn small', disabled: releasing || releaseDisabled, onClick: releaseLock }, t('priceLockRelease'))
-              : null,
-            el('button', { className: 'cm-btn small danger', onClick: remove }, t('unmountBtn')))),
-        lockError ? el('p', { className: 'cm-err', role: 'alert' }, lockError) : null,
-        entry?.unpriced === true
-          ? null
-          : el(Fragment, null,
-            el('div', { className: 'cm-price-row cm-price-columns' },
-              el('span', null, ''),
-              el('span', null, t('flatInput')), el('span', null, t('flatCached')), el('span', null, t('flatCacheWrite')), el('span', null, t('flatOutput'))),
-            el('div', { className: 'cm-price-row' },
-              el('span', null, 'USD'),
-              // 第三方三桶为必填计价结构:清空不提交(保留原值),避免误清成 0 价免费。
-              ...['cacheMiss', 'cacheHit', 'cacheWrite', 'output'].map(field => el(Fragment, { key: field },
-                priceInput(entry, entry, 'base', field, 'USD', t, (v, factor) => setNum({ cacheMiss: 'input', cacheHit: 'cachedInput' }[field] ?? field, v, factor))))),
-            entry?.cny ? el('div', { className: 'cm-price-row' },
-              el('span', null, 'CNY'),
-              ...['cacheMiss', 'cacheHit', 'cacheWrite', 'output'].map(field => el(Fragment, { key: field },
-                priceInput(entry, entry.cny, 'cny', field, 'CNY', t, (v, factor) => setCny(field, v, factor))))) : null,
-            multiplierOptions(entry, t, separate => writeModels({ ...draft.prices.providers[provider].models, [modelId]: { ...entry, separateMultipliers: separate, multipliers: {} } }))))
-    }
-
     // ── 余额面板(设置页,按 balance.display 配置挂载) ────────────────────────
 
     const displayOptions = t => [
@@ -951,6 +758,27 @@
       el('option', { key: 'off', value: 'off' }, t('off')),
     ]
     const cmMsg = m => (m != null ? el('div', { className: 'cm-msg ' + m.kind }, m.text) : null)
+    function SearchCoverageNote({ message, t }) {
+      const [shown, setShown] = useState(null)
+      const id = React.useId(), anchor = useRef(null)
+      useEffect(() => {
+        if (!shown) return
+        const outside = event => { if (!anchor.current?.contains(event.target)) setShown(null) }
+        const escape = event => { if (event.key === 'Escape') setShown(null) }
+        document.addEventListener('pointerdown', outside, true)
+        document.addEventListener('keydown', escape)
+        return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape) }
+      }, [shown])
+      return el('span', { ref: anchor, className: 'cm-search-note',
+        onPointerEnter: event => { if (event.pointerType === 'mouse') setShown(value => value ?? 'hover') },
+        onPointerLeave: () => setShown(value => value === 'hover' ? null : value),
+        onBlur: () => setShown(null),
+        onKeyDown: event => { if (event.key === 'Escape' && shown) { event.stopPropagation(); setShown(null) } } },
+        el('button', { type: 'button', 'aria-label': t('searchCoverageNote'), 'aria-expanded': !!shown, 'aria-controls': id,
+          onClick: () => setShown(value => value === 'pinned' ? null : 'pinned') }, el('span', { 'aria-hidden': true }, 'i')),
+        el('span', { id, className: 'cm-search-note-text', hidden: !shown }, message))
+    }
+
     function BalancePanel(props) {
       const { state, api, t, draft, setDraft } = props
       const [busy, msg, doRefresh] = useQuotaRefresh(t, () => api.refreshBalance())
@@ -974,16 +802,21 @@
           })))
         : balance.status === 'error'
           ? el('div', { className: 'cm-bal-line err' }, t('balanceQueryFailedHint', { message: balance.message || t('unknownError') }))
-          : el('div', { className: 'cm-bal-line' }, t('balanceNotQueried'))
-      return el('div', { className: 'cm-budget' },
+          : el('div', { className: 'cm-bal-line' + (balance.message ? ' warn' : '') }, balance.message || t('balanceNotQueried'))
+      return el('div', { tabIndex: -1, 'data-balance-panel': '', className: 'cm-budget' },
         el('div', { className: 'cm-budget-head' },
-          el('h3', { className: 'cm-h' }, t('accountBalance')),
+          el('div', { className: 'cm-balance-heading' }, el('h3', { className: 'cm-h' }, t('accountBalance')),
+            reconcile?.searchMessage ? el(SearchCoverageNote, { message: reconcile.searchMessage, t }) : null),
           el('button', { className: 'cm-btn small', onClick: doRefresh, disabled: busy }, busy ? t('refreshing') : t('refreshBalance'))),
         body,
+        el('div', { className: 'cm-field' }, el('label', null, t('balanceSourceChoice')),
+          el('select', { className: 'cm-input', 'aria-label': t('balanceSourceChoice'), value: (draft?.balance ?? config.balance)?.source ?? 'auto', disabled: !draft,
+            onChange: e => setDraft({ ...draft, balance: { ...draft.balance, source: e.target.value } }) },
+          el('option', { value: 'auto' }, t('balanceSourceAuto')), el('option', { value: 'account' }, t('balanceSourceAccount')))),
+        el('p', { className: 'cm-hint' }, t('balanceSourceHint')),
         el('label', null, t('balanceApiKey')),
         el(AccountCredentialLauncher, { state, draft, setDraft, target: 'balance', configured: balance.keyConfigured, source: balance.keySource, t, api, placeholder: 'sk-…' }),
-        el('p', { className: 'cm-hint' }, t('balanceKeyHint')),
-        reconcile !== undefined && reconcile.ok === false ? el('div', { className: 'cm-bal-line warn' }, '⚠ ' + reconcile.message) : null,
+        balanceWarning(reconcile) ? el('div', { className: 'cm-bal-line warn' }, '⚠ ' + balanceWarning(reconcile)) : null,
         el('label', { className: 'cm-check' },
           el('input', { type: 'checkbox', checked: reconcileOn, onChange: toggleReconcile }),
           t('reconcileLabel')),
@@ -1000,6 +833,7 @@
       useEffect(() => { if (props.targeted) { card.current?.scrollIntoView({ block: 'start' }); card.current?.focus({ preventScroll: true }) } }, [props.targeted])
       const { name, enabled, saved, busy, open, statusNode, configNode, errorMsg, onToggle, onRefresh, onLogin, loginRequired, onRemove, onToggleOpen, t } = props
       const expandable = configNode != null
+      const [confirmRemove, setConfirmRemove] = useState(false)
       const buttonAction = loginRequired ? onLogin : onRefresh
       const buttonText = busy === true ? t(loginRequired ? 'loggingIn' : 'refreshing') : loginRequired ? t('loginCodingPlan') : t('refresh')
       return el('div', { ref: card, 'data-quota-plan': props.planId, tabIndex: props.targeted ? -1 : undefined, className: 'cm-budget cm-quota-card' },
@@ -1008,7 +842,13 @@
             el('input', { type: 'checkbox', 'aria-label': t('enable') + ': ' + name, checked: enabled === true, onChange: event => onToggle(event.target.checked) })),
           el('div', { className: 'cm-quota-name' },
             expandable ? collapseHeader(open === true, onToggleOpen, name) : el('h3', { className: 'cm-h' }, name)),
-          onRemove ? el('button', { className: 'cm-btn small', onClick: onRemove }, t('quotaRemove')) : null,
+          enabled && props.onSidebar ? el('label', { className: 'cm-check cm-quota-sidebar' },
+            el('input', { type: 'checkbox', checked: ['both', 'sidebar'].includes(props.display),
+              'aria-label': name + ' · ' + t('quotaSidebar'), onChange: event => props.onSidebar(event.target.checked ? 'both' : 'settings') }), t('quotaSidebar')) : null,
+          onRemove ? confirmRemove ? el(Fragment, null,
+            el('button', { type: 'button', className: 'cm-btn small', onClick: () => { setConfirmRemove(false); onRemove() } }, t('quotaRemoveConfirm')),
+            el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(false) }, t('cancel')))
+            : el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(true) }, t('quotaRemove')) : null,
           el('button', {
             className: 'cm-btn small', onClick: buttonAction,
             disabled: busy === true || enabled !== true || saved?.enabled !== true || saved.display === 'off' && saved.showInComposer !== true,
@@ -1051,6 +891,7 @@
 
     /** 额度窗口行(Go 与 Coding Plan 共用):无百分比的文本窗口显示为纯文本行。 */
     const quotaWindowRow = (t, label, win, direction, main, key = label) => {
+      if (win?.status === 'rate-limited') label += ' · ' + t('goLimited')
       if (typeof win?.percent !== 'number') {
         return el('div', { key, className: 'cm-go-row' + (main ? ' main' : '') },
           el('span', { className: 'cm-go-label' }, label),
@@ -1069,205 +910,26 @@
         resets ? el('span', { className: 'cm-go-reset' }, resets) : null)
     }
     function CustomBalanceEntryPanel(props) {
-      const { state, api, t, entry, index, canRemove, onPatch, onRemove } = props
-      const aliyun = entry.adapter === 'aliyun'
-      const tokenrhythm = entry.adapter === 'tokenrhythm'
-      const fixedAdapter = aliyun || tokenrhythm
-      const [open, setOpen] = useState(false)
-      const readJsonText = () => ({
-        headers: JSON.stringify(entry.request?.headers ?? {}, null, 2),
-        extract: JSON.stringify(entry.extract ?? {}, null, 2),
-        body: typeof entry.request?.body === 'string' ? entry.request.body : JSON.stringify(entry.request?.body, null, 2) ?? '',
-      })
-      const [jsonText, setJsonText] = useState(readJsonText)
-      const [allowedHostsText, setAllowedHostsText] = useState(() => (entry.allowedHosts ?? []).join(', '))
-      const [jsonErr, setJsonErr] = useState({})
-      const openRef = useRef(false)
-      const config = state.config
-      const snapshots = Array.isArray(state.customBalances) ? state.customBalances : []
-      const custom = snapshots.find(s => s.index === index) ?? null
-      const enabled = entry.enabled === true
-      const toggleOpen = () => { setOpen(v => !v) }
-      useEffect(() => {
-        if (open && !openRef.current) {
-          setJsonText(readJsonText())
-          setAllowedHostsText((entry.allowedHosts ?? []).join(', '))
-          setJsonErr({})
-        }
-        openRef.current = open
-      }, [open])
-      const setField = (field, value) => onPatch({ [field]: value })
-      const setRequest = (field, value) => onPatch({ request: { ...(entry.request ?? {}), [field]: value } })
-      // 请求头里出现的全部 {{VAR}} 占位符名(去重保序):驱动凭据输入区。
-      const placeholderVars = (() => {
-        if (aliyun) return ['ALIBABA_CLOUD_ACCESS_KEY_ID', 'ALIBABA_CLOUD_ACCESS_KEY_SECRET', 'ALIBABA_CLOUD_SECURITY_TOKEN']
-        if (tokenrhythm) return ['TOKENRHYTHM_COOKIE']
-        return [...new Set(Object.values(entry.request?.headers ?? {}).flatMap(value =>
-          typeof value === 'string' ? [...value.matchAll(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)].map(match => match[1]) : []))]
-      })()
-      const applyJsonText = (field, text) => {
-        setJsonText(prev => ({ ...prev, [field]: text }))
-        try {
-          const body = field === 'body'
-          const parsed = body && !text.trim() ? undefined : JSON.parse(text)
-          if (!body && (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))) throw new Error('invalid')
-          if (field === 'headers' && Object.values(parsed).some(value => typeof value !== 'string')) throw new Error('invalid')
-          setJsonErr(err => ({ ...err, [field]: '' }))
-          // 请求体保留 JSON 原文，避免大整数、重复键或 JSON 字符串被重新编码。
-          if (field === 'extract') setField(field, parsed)
-          else setRequest(field, body ? (parsed === undefined ? undefined : text) : parsed)
-        } catch {
-          setJsonErr(err => ({ ...err, [field]: t('customBalanceInvalidJson') }))
-        }
-      }
-      const jsonField = (field, label, rows, hint) => !fixedAdapter && el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
-        el('label', null, t(label)),
-        hint && el('span', { className: 'cm-hint' }, t(hint)),
-        el('textarea', { className: 'cm-input', rows, value: jsonText[field], onChange: event => applyJsonText(field, event.target.value) }),
-        jsonErr[field] ? el('span', { className: 'cm-hint err' }, jsonErr[field]) : null)
-      // 白名单文本 → 字符串数组:逗号/空白分隔,逐项 trim,空项丢弃;空数组不落字段
-      // (与服务端 sanitizeCustomEntry「hosts.length>0 才带 allowedHosts」口径一致)。
-      const applyAllowedHostsText = text => {
-        setAllowedHostsText(text)
-        const hosts = text.split(/[\s,;]+/).map(h => h.trim()).filter(h => h.length > 0)
-        setField('allowedHosts', hosts)
-      }
-      const [busy, msg, doRefresh] = useQuotaRefresh(t, () => {
-        // 门控用服务端已保存配置(而非草稿):避免刚勾选启用未过防抖保存时点刷新被服务端拒绝。
-        const saved = (config.customBalances ?? [])[index]
-        if (saved?.enabled !== true) return Promise.resolve({ ok: false, message: t('quotaEnableFirst') })
-        return api.refreshCustomBalance(index)
-      })
-      const preview = custom !== null && custom.status === 'ok'
-        ? el(Fragment, null,
-          config.balance?.showProgressBar === true && !tokenrhythm
-            ? el('div', { className: 'cm-budget', style: { marginTop: '8px' } },
-              el(BalanceBar, { segments: segmentsForCustomBalance(state, config, custom, entry), direction: barDirectionOf(config, 'balance') }),
-              el('div', { className: 'cm-bal-line' }, customBalanceDetailText(custom, config, t, state, entry)))
-            : el('div', { className: 'cm-bal-line' }, t('customBalanceRemaining', {
-              amount: formatCustomBalanceMoney(custom.remaining, config, custom, entry),
-            })))
-        : custom !== null && custom.status === 'error'
-          ? el('div', { className: 'cm-bal-line err' }, custom.message || t('unknownError'))
-          : el('div', { className: 'cm-bal-line' }, custom?.message || t('balanceNotQueried'))
-      const configFields = el(Fragment, null,
-          el('p', { className: 'cm-note' }, t(tokenrhythm ? 'tokenRhythmBalanceNote' : aliyun ? 'aliyunBalanceNote' : 'customBalanceConfigNote')),
-          !tokenrhythm && el('label', { className: 'cm-check' },
-            el('input', { type: 'checkbox', checked: entry.convertToDisplayCurrency === true,
-              disabled: customBalanceUnitOf(config, custom, entry) !== 'USD',
-              onChange: event => setField('convertToDisplayCurrency', event.target.checked) }),
-            t('customBalanceConvert')),
-          !tokenrhythm && el('p', { className: 'cm-note' }, t('customBalanceConvertNote')),
-          el('div', { className: 'cm-grid' },
-            [['label', 'customBalanceLabelZh'], ['labelEn', 'customBalanceLabelEn']].map(([field, label]) => el('div', { key: field, className: 'cm-field' },
-              el('label', null, t(label)),
-              el('input', {
-                className: 'cm-input',
-                value: entry[field] ?? '',
-                onChange: event => setField(field, event.target.value),
-              }))),
-            el('label', { className: 'cm-field' }, el('span', null, true ? 'Dashboard link (optional)' : '跳转链接（可选）'),
-              el('input', { className: 'cm-input', type: 'url', 'aria-label': true ? 'Dashboard link' : '跳转链接', value: entry.dashboardUrl ?? '', placeholder: 'https://example.com/account', onChange: event => setField('dashboardUrl', event.target.value) })),
-            !fixedAdapter && el('div', { className: 'cm-field' },
-              el('label', null, t('customBalanceUnitLabel')),
-              el('select', {
-                className: 'cm-input',
-                value: ['CNY', 'EUR', 'CREDITS'].includes(entry.unit) ? entry.unit : 'USD',
-                onChange: event => setField('unit', event.target.value),
-              },
-                el('option', { value: 'USD' }, 'USD ($)'),
-                el('option', { value: 'CNY' }, 'CNY (¥)'),
-                el('option', { value: 'EUR' }, 'EUR (€)'),
-                el('option', { value: 'CREDITS' }, 'CREDITS'))),
-            el('div', { className: 'cm-field' },
-              el('label', null, t('customBalanceDisplayLabel')),
-              el('select', {
-                className: 'cm-input',
-                value: entry.display ?? 'both',
-                onChange: event => setField('display', event.target.value),
-              },
-                ...displayOptions(t))),
-            el('div', { className: 'cm-field' },
-              el('label', null, t('customBalanceRefreshInterval')),
-              numInput({ value: entry.refreshMinutes ?? 15 }, v => setField('refreshMinutes', Math.min(1440, Math.max(1, Math.floor(v)))))),
-            !fixedAdapter && el('div', { className: 'cm-field' },
-              el('label', null, t('customBalanceMethod')),
-              el('select', {
-                className: 'cm-input',
-                value: entry.request?.method ?? 'GET',
-                onChange: event => setRequest('method', event.target.value),
-              },
-                el('option', { value: 'GET' }, 'GET'),
-                el('option', { value: 'POST' }, 'POST'))),
-            !fixedAdapter && el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
-              el('label', null, t('customBalanceUrl')),
-              el('input', {
-                className: 'cm-input',
-                value: entry.request?.url ?? '',
-                placeholder: '/plugins/dsh-workbuddy-connect/status',
-                onChange: event => setRequest('url', event.target.value),
-              }), el('span', { className: 'cm-hint' }, t('customBalanceUrlHint'))),
-            jsonField('headers', 'customBalanceHeaders', 5, 'customBalanceHeadersVarNote'),
-            !['GET', 'HEAD'].includes((entry.request?.method ?? 'GET').toUpperCase()) && jsonField('body', 'customBalanceBody', 5, 'customBalanceBodyNote'),
-            // 凭据输入(v1.7.6,issue #86):请求头里每个 {{VAR}} 占位符一行 write-only 输入,
-            // 与 goQuota/codingPlans 的 CredentialField 同款(值走 setCredential,永不回显);
-            // 头里还没有占位符时给一行提示,引导改用占位符而非明文。
-            el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
-              el('label', null, tokenrhythm ? 'Token Rhythm Cookie' : t('customBalanceCredentialsTitle')),
-              placeholderVars.length > 0
-                ? el(Fragment, null,
-                  !fixedAdapter && el('span', { className: 'cm-hint' }, t('customBalanceCredentialsHint')),
-                  placeholderVars.map(varName => el(CredentialField, {
-                    key: 'cb-var-' + varName,
-                    target: 'customVar:' + varName,
-                    configured: (state.customVarStatus?.[varName]?.configured ?? false) === true,
-                    source: state.customVarStatus?.[varName]?.source ?? '',
-                    t, api,
-                    placeholder: tokenrhythm ? 'tr_session=…' : '{{' + varName + '}}',
-                  })))
-                : el('span', { className: 'cm-hint' }, t('customBalanceNoPlaceholders'))),
-            // 凭据白名单(v1.7.6,issue #86):携带密钥(占位符或明文)的请求只放行列表内
-            // 主机;逗号分隔文本 ↔ 字符串数组,同 headers 的草稿即时解析策略。
-            !fixedAdapter && el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
-              el('label', null, t('customBalanceAllowedHosts')),
-              el('input', {
-                className: 'cm-input',
-                value: allowedHostsText,
-                placeholder: 'api.example.com, relay.example.org',
-                onChange: event => applyAllowedHostsText(event.target.value),
-              }),
-              el('span', { className: 'cm-hint' }, t('customBalanceAllowedHostsHint'))),
-            !fixedAdapter && el('label', { className: 'cm-check', style: { gridColumn: '1 / -1' } },
-              el('input', { type: 'checkbox', checked: entry.allowInsecureHttp === true, onChange: event => setField('allowInsecureHttp', event.target.checked) }),
-              t('customBalanceHttp')),
-            jsonField('extract', 'customBalanceExtract', 8)))
-      return el(QuotaCard, {
-        name: `#${index + 1} · ` + (resolveCustomBalanceLabel(entry, resolveLocale(config)) || t('customBalanceTitle')),
-        enabled, saved: JSON.stringify(entry) === JSON.stringify(config.customBalances?.[index]) ? config.customBalances[index] : null, busy, open, statusNode: preview, configNode: configFields, errorMsg: msg,
-        onToggle: value => setField('enabled', value),
-        onRefresh: doRefresh,
-        onRemove: canRemove ? onRemove : null,
-        onToggleOpen: toggleOpen,
-        t,
-      })
+      return el(BillingStatistics, { ...props, mode: 'custom-balance', load: loadPlanSettings })
     }
 
-    function GoQuotaSettings({ config, draft, setDraft, t, api }) {
+    function GoQuotaSettings({ config, goQuota, draft, setDraft, t, api, connection }) {
       const cfg = draft?.goQuota ?? config.goQuota
       const set = (key, value) => { if (draft) setDraft({ ...draft, goQuota: { ...cfg, [key]: value } }) }
       return el(Fragment, null,
+        connection,
         [['display', 'goQuotaDisplayLabel'], ['main', 'goMainLabel']].map(([key, label]) => el('div', { key, className: 'cm-field' }, el('label', null, t(label)),
           el('select', { className: 'cm-input', value: key === 'display' ? quotaPlacementValue(cfg, (draft ?? config).quotaStrip, 'go') : cfg[key], onChange: e => key === 'display' ? draft && setDraft({ ...draft, goQuota: { ...cfg, ...quotaPlacementPatch(e.target.value) } }) : set(key, e.target.value) }, key === 'display' ? quotaPlacementOptions(t) : ['rolling', 'weekly', 'monthly'].map((v, i) => el('option', { key: v, value: v }, t(['goWindowRolling', 'goWindowWeekly', 'goWindowMonthly'][i])))))),
         el('div', { className: 'cm-field' }, el('label', null, t('goQuotaRefreshIntervalLabel')),
           numInput({ value: cfg.refreshMinutes }, v => set('refreshMinutes', Math.min(1440, Math.max(1, Math.floor(v)))))),
         el('label', null, t('goQuotaKeyLabel')),
-        el(AccountCredentialLauncher, { state: { config }, draft, setDraft, target: 'goQuota', configured: config.goQuota?.keyConfigured === true, source: config.goQuota?.keySource, t, api, placeholder: 'sk-…' }))
+        el(AccountCredentialLauncher, { state: { config }, draft, setDraft, target: 'goQuota', configured: goQuota?.keyConfigured, source: goQuota?.keySource, t, api, placeholder: 'sk-…' }))
     }
 
     function GoQuotaCard(props) {
       const { state, api, t, draft, setDraft } = props
       const [open, setOpen] = useState(false)
-      const goQuota = state.goQuota
+      const goQuota = state.goQuota ?? {}
       const config = state.config
       const enabled = draft?.goQuota?.enabled ?? config.goQuota?.enabled ?? true
       const setGoQuota = (field, value) => {
@@ -1293,8 +955,9 @@
               ? el('p', { className: 'cm-note' }, goQuota.message)
               : el('div', { className: 'cm-bal-line' }, t('goQuotaNotQueried'))
       return el(QuotaCard, {
-        name: t('goQuotaTitle'), enabled, saved: config.goQuota, busy, open, statusNode: body, errorMsg: msg,
-        configNode: el(GoQuotaSettings, { config, draft, setDraft, t, api }), onToggleOpen: () => setOpen(v => !v),
+        display: (draft ?? config).goQuota?.display, onSidebar: value => setGoQuota('display', value),
+        name: t('goQuotaTitle'), enabled, saved: config.goQuota, busy, open, statusNode: el(Fragment, null, goQuota.accountLabel && el('strong', null, goQuota.accountLabel), body, props.accountRows), errorMsg: msg,
+        configNode: el(GoQuotaSettings, { config, goQuota, draft, setDraft, t, api, connection: props.connection }), onToggleOpen: () => setOpen(v => !v),
         onToggle: value => setGoQuota('enabled', value),
         onRefresh: doRefresh,
         t,
@@ -1302,65 +965,6 @@
     }
 
     // ── Coding Plan 额度面板(Anthropic / Z.ai·GLM / MiniMax,各家独立开关与凭据) ───
-
-    const gatewayVarOf = (source, status) => {
-      if (typeof source?.keyVar === 'string' && source.keyVar.length > 0) return source.keyVar
-      const stem = String(source?.id ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'GATEWAY'
-      const prefix = 'CLIPROXYAPI_MANAGEMENT_KEY_' + stem
-      return Object.keys(status ?? {}).find(name => name === prefix || name.startsWith(prefix + '_')) ?? prefix
-    }
-    /** 单张网关来源卡片(可多实例:标题行有开关与删除,其余配置收在展开区)。 */
-    function GatewayQuotaCard(props) {
-      const { state, api, t, draft, setDraft, index } = props
-      const config = state.config
-      const base = draft ?? config
-      const sources = base.gatewayQuotas?.sources ?? []
-      const s = sources[index] ?? {}
-      const snapshots = Array.isArray(state.gatewayQuotas) ? state.gatewayQuotas : []
-      const live = snapshots.find(q => q.id === s.id) ?? { id: s.id, status: 'off', accounts: [], unsupportedProviders: [] }
-      const varName = gatewayVarOf(s, state.customVarStatus)
-      const [open, setOpen] = useState(false)
-      const [busy, msg, doRefresh] = useQuotaRefresh(t, () => api.refreshGatewayQuota(s.id))
-      const write = next => {
-        if (draft === null) return
-        setDraft({ ...draft, gatewayQuotas: { ...(draft.gatewayQuotas ?? config.gatewayQuotas ?? {}), sources: next } })
-      }
-      const patch = value => write(sources.map((x, i) => i === index ? { ...x, ...value } : x))
-      const field = (label, value, onChange) => el('div', { className: 'cm-field' }, el('label', null, label), el('input', { className: 'cm-input', 'aria-label': label, value: value ?? '', onChange }))
-      const windowRow = (window, i) => {
-        const view = miniMaxRow(window?.label || window?.id || t('gatewaySourceUnknown'), window, barDirectionOf(config, 'plan'), t)
-        return el(Fragment, { key: window?.id || i }, view.row, window?.resetsAt ? el('div', { className: 'cm-note' }, miniMaxResetText(window, t)) : null)
-      }
-      const pkgRow = (pkg, i) => el('div', { key: pkg.id || i, className: 'cm-mm-row wide' }, el('span', { className: 'cm-bbox-label' }, pkg.label || 'package'), el('span', { className: 'cm-bbox-pct cm-num' }, (pkg.used ?? '—') + ' / ' + (pkg.limit ?? '—')), el('span', { className: 'cm-bbox-pct cm-num' }, (pkg.remaining ?? '—') + ' remaining'))
-      const credits = value => value == null ? null : el(Fragment, null, el('div', { className: 'cm-mm-row wide' }, el('span', { className: 'cm-bbox-label' }, value.unit || 'credits'), el('span', { className: 'cm-bbox-pct cm-num' }, (value.used ?? '—') + ' / ' + (value.limit ?? '—')), el('span', { className: 'cm-bbox-pct cm-num' }, (value.remaining ?? '—') + ' remaining')), (value.packages ?? []).map(pkgRow))
-      const account = (a, i) => el('div', { key: a.id || i, className: 'cm-budget', style: { marginTop: '8px', padding: '10px 12px' } }, el('div', { className: 'cm-budget-head' }, el('strong', null, (GATEWAY_PROVIDER_LABELS[a.provider] ?? a.provider ?? t('gatewaySourceUnknown')) + ' · ' + (a.label || t('gatewaySourceUnknown'))), el('span', { className: 'cm-hint' }, a.status)), a.plan ? el('div', { className: 'cm-note' }, a.plan) : null, a.windows.length > 0 ? el('div', { className: 'cm-go-list' }, a.windows.map(windowRow)) : null, credits(a.credits), a.message ? el('div', { className: 'cm-note' }, a.message) : null)
-      return el(QuotaCard, {
-        name: s.label || s.id || t('gatewayQuotaTitle'),
-        enabled: s.enabled === true, saved: config.gatewayQuotas?.sources?.find(v => v.id === s.id), busy, open, errorMsg: msg,
-        statusNode: el('div', { className: 'cm-note' }, t('gatewaySourceStatus') + ': ' + (live.status ?? t('gatewaySourceUnknown')) + (live.serverVersion ? ' · ' + live.serverVersion : '') + (live.fetchedAt > 0 ? ' · ' + t('gatewaySourceFetchedAt', { time: new Date(live.fetchedAt).toLocaleTimeString() }) : '') + (live.message ? ' · ' + live.message : '')),
-        configNode: el(Fragment, null,
-          el('div', { className: 'cm-grid' },
-            field(t('gatewaySourceLabel'), s.label, e => patch({ label: e.target.value })),
-            field(t('gatewaySourceBaseURL'), s.baseURL, e => patch({ baseURL: e.target.value })),
-            el('div', { className: 'cm-field' }, el('label', null, t('gatewaySourceDisplay')), el('select', { className: 'cm-input', value: s.display ?? 'both', onChange: e => patch({ display: e.target.value }) }, ...displayOptions(t))),
-            el('div', { className: 'cm-field' }, el('label', null, t('gatewaySourceRefreshInterval')), numInput({ value: s.refreshMinutes ?? 15 }, v => patch({ refreshMinutes: Math.min(1440, Math.max(1, Math.floor(v))) }))),
-            field(t('gatewaySourceAllowlist'), (s.allowedHosts ?? []).join(', '), e => patch({ allowedHosts: e.target.value.split(/[\s,;]+/).filter(Boolean) })),
-            el('label', { className: 'cm-check' },
-              el('input', { type: 'checkbox', checked: s.allowInsecureHttp === true, onChange: e => patch({ allowInsecureHttp: e.target.checked }) }),
-              el('span', null, t('customBalanceHttp'))),
-          el('label', { className: 'cm-check' },
-            el('input', { type: 'checkbox', checked: s.antigravityOnlyGemini === true, onChange: e => patch({ antigravityOnlyGemini: e.target.checked }) }),
-            el('span', null, t('gatewayOnlyGemini')))),
-          varName ? el('div', { className: 'cm-field' }, el('label', null, t('gatewaySourceCredential')), el(CredentialField, { target: 'customVar:' + varName, configured: state.customVarStatus?.[varName]?.configured === true, source: state.customVarStatus?.[varName]?.source ?? '', t, api, placeholder: varName })) : null,
-          live.unsupportedProviders.length > 0 ? el('div', { className: 'cm-note' }, t('gatewaySourceUnsupported') + ': ' + live.unsupportedProviders.join(', ')) : null,
-          live.accounts.length > 0 ? live.accounts.map(account) : el('div', { className: 'cm-bal-line' }, t('gatewaySourceNoAccounts'))),
-        onToggle: value => patch({ enabled: value }),
-        onRefresh: doRefresh,
-        onRemove: () => write(sources.filter((_, i) => i !== index)),
-        onToggleOpen: () => setOpen(v => !v),
-        t,
-      })
-    }
 
     const CODING_PLAN_ROWS = [
       { id: 'opendesign', labelKey: 'codingPlanOpendesign' },
@@ -1378,13 +982,14 @@
       { id: 'mimo', labelKey: 'codingPlanMimo' },
       { id: 'baidu-coding', labelKey: 'codingPlanBaidu' },
       { id: 'workbuddy', labelKey: 'wbT' },
+      { id: 'trae', labelKey: 'traeT' },
       { id: 'factory', labelKey: 'codingPlanFactory' },
     ]
 
     /** 单个 Coding Plan 订阅卡片(11 家共用:开关在标题行,展示/间隔/计划额度/凭据收在展开区)。 */
     let planSettingsPage
     function loadPlanSettings() {
-      return planSettingsPage ??= require.async('./client.plan-settings.js').then(module => module.mount({ useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, resolveLocale, formatMoneyUsd, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions })).catch(error => { planSettingsPage = null; throw error })
+      return planSettingsPage ??= require.async('./client.plan-accounts.js').then(module => module.mount({ GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel })).catch(error => { planSettingsPage = null; throw error })
     }
     function PlanQuotaCard(props) { return el(BillingStatistics, { ...props, load: loadPlanSettings }) }
     function AccountCredentialLauncher(props) {
@@ -1394,84 +999,8 @@
         : el(Fragment, null, el(CredentialField, props), el('button', { type: 'button', className: 'cm-btn small', onClick: () => setOpen(true) }, resolveLocale(props.state.config) === 'en' ? 'Manage accounts' : '管理账号'))
     }
 
-    /** 额度区总装:四类来源归一成同一串卡片,已启用的排前面(顺序纯由 enabled 派生,不落盘)。 */
     function QuotasSection(props) {
-      const { state, api, t, draft, setDraft } = props
-      const config = state.config
-      const base = draft ?? config
-      const plans = base.codingPlans ?? {}
-      const sources = base.gatewayQuotas?.sources ?? []
-      const entries = draft?.customBalances ?? config.customBalances ?? []
-      // 多配置形态(v1.7.0,issue #79):entries 为运行期真源;旧单配置 customBalance
-      // 由 parseConfig/sanitizeConfig 迁移包装为 entries(编辑写回也走数组,单条键
-      // 由服务端镜像),旧宿主快照自动兼容。
-      const setEntries = next => {
-        if (draft === null) return
-        setDraft({ ...draft, customBalances: next, ...(next.length === 0 ? { customBalance: { ...(config.customBalance ?? {}), enabled: false, request: { url: '', headers: {} } } } : {}) })
-      }
-      const identities = useRef({ next: 0, keys: [] }).current
-      while (identities.keys.length < entries.length) identities.keys.push(identities.next++)
-      identities.keys.length = entries.length
-      const removeEntry = index => { identities.keys.splice(index, 1); setEntries(entries.filter((_, i) => i !== index)) }
-      const setEntry = (index, patch) => setEntries(entries.map((e, i) => i === index ? { ...e, ...patch } : e))
-      const addEntry = (adapter = 'custom') => {
-        if (entries.length >= 8) return
-        if (adapter === 'workbuddy2api') {
-          setEntries([...entries, { enabled: false, label: 'WorkBuddy2API 积分', labelEn: 'WorkBuddy2API credits', display: 'both', unit: 'CREDITS', refreshMinutes: 15,
-            request: { url: 'http://127.0.0.1:8790/api/credits/expiry?package_limit=1', method: 'GET', headers: { 'X-Admin-Token': '{{WORKBUDDY2API_ADMIN_TOKEN}}' } },
-            extract: { remaining: 'summary.available_remaining' }, allowedHosts: ['127.0.0.1:8790'], allowInsecureHttp: false }])
-          return
-        }
-        setEntries([...entries, {
-          ...(adapter !== 'custom' ? { adapter } : {}),
-          enabled: false,
-          label: adapter === 'tokenrhythm' ? 'Token Rhythm' : adapter === 'aliyun' ? '千问 / 阿里云' : '',
-          labelEn: adapter === 'tokenrhythm' ? 'Token Rhythm' : adapter === 'aliyun' ? 'Qianwen / Alibaba Cloud' : '',
-          display: 'both',
-          unit: adapter !== 'custom' ? 'CNY' : 'USD',
-          refreshMinutes: 15,
-          request: { url: adapter === 'tokenrhythm' ? 'https://tokenrhythm.studio/api/wallet/summary' : adapter === 'aliyun' ? 'https://business.aliyuncs.com/' : '', method: adapter === 'aliyun' ? 'POST' : 'GET', headers: {} },
-          extract: {},
-          allowedHosts: [],
-        }])
-      }
-      const addGateway = () => {
-        if (sources.length >= 4 || draft === null) return
-        setDraft({
-          ...draft,
-          gatewayQuotas: {
-            ...(draft.gatewayQuotas ?? config.gatewayQuotas ?? {}),
-            sources: [...sources, { id: 'gateway-' + Date.now().toString(36), type: 'cliproxyapi', label: 'CLIProxyAPI', baseURL: 'http://127.0.0.1:8317', enabled: false, display: 'both', refreshMinutes: 15, includeProviders: GATEWAY_PROVIDERS, allowedHosts: [], allowInsecureHttp: false }],
-          },
-        })
-      }
-      // 四类归一成同一种卡片形状,排序只认 enabled:已启用组在前,两组各自保持默认顺序。
-      const items = [
-        ...sources.map((source, index) => ({ kind: 'gateway', key: 'gw-' + (source.id ?? index), index, enabled: source.enabled === true })),
-        { kind: 'go', key: 'go', enabled: base.goQuota?.enabled !== false },
-        ...CODING_PLAN_ROWS.map(row => ({ kind: 'plan', key: 'plan-' + row.id, planId: row.id, labelKey: row.labelKey, enabled: plans[row.id]?.enabled === true })),
-        ...entries.map((entry, index) => ({ kind: 'custom', key: 'cb-' + identities.keys[index], index, enabled: entry.enabled === true })),
-      ]
-      const cardOf = item => {
-        if (item.kind === 'plan') return el(PlanQuotaCard, { key: item.key, planId: item.planId, labelKey: item.labelKey, targeted: item.planId === props.targetPlan, state, api, t, draft, setDraft })
-        if (item.kind === 'go') return el(GoQuotaCard, { key: item.key, state, api, t, draft, setDraft })
-        if (item.kind === 'gateway') return el(GatewayQuotaCard, { key: item.key, index: item.index, state, api, t, draft, setDraft })
-        return el(CustomBalanceEntryPanel, {
-          key: item.key, state, api, t, entry: entries[item.index], index: item.index, canRemove: true,
-          onPatch: patch => setEntry(item.index, patch),
-          onRemove: () => removeEntry(item.index),
-        })
-      }
-      return el('div', null,
-        el('p', { className: 'cm-note' }, t('quotaSectionNote')),
-        el('div', { className: 'cm-quota-list' }, sortQuotaCards(items).map(cardOf)),
-        el('div', { className: 'cm-buttons' },
-          el('button', { className: 'cm-btn small', onClick: addGateway, disabled: sources.length >= 4 }, t('gatewaySourceAdd')),
-          el('button', { className: 'cm-btn small', onClick: () => addEntry(), disabled: entries.length >= 8 }, t('customBalanceAdd')),
-          el('button', { className: 'cm-btn small', onClick: () => addEntry('aliyun'), disabled: entries.length >= 8 }, t('aliyunBalanceAdd')),
-          el('button', { className: 'cm-btn small', onClick: () => addEntry('tokenrhythm'), disabled: entries.length >= 8 }, t('tokenRhythmBalanceAdd')),
-          el('button', { className: 'cm-btn small', onClick: () => addEntry('workbuddy2api'), disabled: entries.length >= 8 }, t('workBuddyBalanceAdd')),
-          el('p', { className: 'cm-note' }, t('workBuddyBalanceNote'))))
+      return el(PlanQuotaCard, { ...props, mode: 'quotas' })
     }
 
     // ── Token 用量统计(历史总量 + 每日格子热图;显示位置可配) ────────────────
@@ -1578,7 +1107,7 @@
     function CostOverview(props) {
       const snapshot = props.useCost?.(s => s)
       return el(BillingStatistics, { state: snapshot?.state, snapshot, api: props.api, load: props.api.loadSettingsOverview,
-        helpers: { makeT, Card, BillingAccuracyNote, displayCostOf, quotaWindowRow, codingPlanWindowLabel, formatBalanceMoney,
+        helpers: { makeT, Card, BillingAccuracyNote, displayCostOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, formatBalanceMoney,
           formatCustomBalanceMoney, CODING_PLAN_ROWS, UsagePanel, TodaySessions, BudgetBoxContent, useCodexQuota, codingPlanWindowEntries } })
     }
 
@@ -1596,10 +1125,20 @@
       const [pricingView, setPricingView] = useState('models')
       // 设置页当前标签(issue #29):概览/额度/用量/价格/显示;仅切可见分区,不拆配置与保存逻辑。
       const [activeTab, setTab] = useState('overview')
+      const commandPlan = state?.config?.codingPlans?.commandcode
+      const showCommandCode = commandPlan?.enabled === true || (state?.commandCodeKeyConfigured ?? commandPlan?.keyConfigured) === true
       const codexInstalled = state?.codexCompat?.installed === true && state?.codexCompat?.enabled === true
-      const tab = activeTab === 'export' ? 'statistics' : activeTab === 'codex' && !codexInstalled ? 'overview' : activeTab
-      useEffect(() => { if (!codexInstalled) setTab(current => current === 'codex' ? 'overview' : current) }, [codexInstalled])
+      const hiddenTab = activeTab === 'codex' && !codexInstalled || activeTab === 'commandcode' && !showCommandCode
+      const tab = hiddenTab ? 'overview' : activeTab === 'export' ? 'statistics' : activeTab
+      useEffect(() => { if (hiddenTab) setTab('overview') }, [hiddenTab])
       const [quotaTarget, setQuotaTarget] = useState(null)
+      useEffect(() => {
+        if (tab !== 'overview' && quotaTarget === 'balance') { setQuotaTarget(null); return }
+        if (tab !== 'overview' || quotaTarget !== 'balance' || typeof document === 'undefined') return
+        const node = document.querySelector('[data-balance-panel]')
+        node?.scrollIntoView?.({ block: 'start' })
+        node?.focus?.({ preventScroll: true })
+      }, [tab, quotaTarget])
       // 自动保存状态:idle(无改动) | saving | saved | error。
       const [saveState, setSaveState] = useState({ status: 'idle', at: 0, error: null })
       const savedRef = React.useRef(null)
@@ -1688,7 +1227,7 @@
       const t = makeT(locale)
 
       if (costStore === undefined || state === null) {
-        return el('div', { className: 'cm-section' },
+        return el('div', { className: 'cm-section', ref: api?.observeSidebarDocument, 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
           el('p', { className: 'cm-empty' }, costStore?.status === 'loading' ? t('readingLedger') : t('ledgerUnavailable')),
           costStore?.error && el('p', { className: 'cm-err', role: 'alert' }, t('ledgerReadFailed', { message: costStore.error })),
           el('button', { className: 'cm-btn', disabled: costStore?.status === 'loading' || !api?.reload, onClick: api?.reload }, t('refresh')))
@@ -1752,6 +1291,7 @@
         ['overview', t('tabOverview')],
         ['statistics', true ? 'Cost statistics' : '计费统计'],
         ['quotas', t('tabQuotas')],
+        ...(showCommandCode ? [['commandcode', 'CommandCode']] : []),
         ['usage', t('tabUsage')],
         ['pricing', t('tabPricing')],
         // Codex 订阅兼容只在宿主确认插件已安装且启用时显示。
@@ -1765,7 +1305,7 @@
         : saveState.status === 'error'
           ? el('span', { className: 'cm-msg err' }, t('autoSaveFailed', { message: saveState.error ?? '' }))
           : el('span', { className: 'cm-hint' }, saveState.status === 'saved' ? t('autoSavedAt', { time: new Date(saveState.at).toLocaleTimeString() }) : t('autoSaveHint'))
-      return el('div', { className: 'cm-section' },
+      return el('div', { className: 'cm-section', ref: api?.observeSidebarDocument, 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
         // 标签栏:概览/额度/用量/价格/显示;右侧为全局自动保存状态。
         el('div', { className: 'cm-tabs-row' },
           el('div', { className: 'cm-tabs', role: 'tablist' },
@@ -1780,6 +1320,7 @@
         el(BillingStatistics, { state, api, load: api.loadCommunity, locale, quiet: true }),
         // 操作结果提示(价格同步/历史导入/清除):全局展示,不随触发按钮所在标签页。
         cmMsg(message),
+        tab === 'commandcode' && el(BillingStatistics, { state, api, load: api.loadCommandCode }),
         tab === 'statistics' ? el(BillingStatistics, { state, api, autoExport: activeTab === 'export' }) : null,
         // ── 概览:汇总卡片、今日会话、预算、官方余额 ──
         tab === 'overview' ? el(Fragment, { key: 'overview' },
@@ -1842,19 +1383,20 @@
           el('span', null, t('cardsTogglePlanTotal'))),
         el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'billing', draft, setDraft, locale }),
         // 今日会话
-        el('div', null,
-          el('button', { className: 'cm-btn', onClick: () => setTab('export') }, true ? 'Export cost records' : '导出费用记录'),
-          el('h3', { className: 'cm-h' }, t('todaySessions')),
+        el('div', { className: 'cm-stack' },
+          el('div', { className: 'cm-budget-head' },
+            el('h3', { className: 'cm-h' }, t('todaySessions')),
+            el('button', { type: 'button', className: 'cm-btn small', onClick: () => setTab('export') }, true ? 'Export cost records' : '导出费用记录')),
           el(TodaySessions, { state, t })),
         // 预算
         el(BudgetPanel, { state, draft, setDraft, t }),
-        // 官方余额(按显示配置;hideOfficialBalance 开启时整体不渲染,issue #45)
-        (config.balance?.display === 'settings' || config.balance?.display === 'both') && config.hideOfficialBalance !== true
+        // 官方余额(按显示配置;hideOfficialBalance 开启时整体不渲染,issue #45;从显示设置跳转时允许定位)
+        (config.balance?.display === 'settings' || config.balance?.display === 'both' || quotaTarget === 'balance') && config.hideOfficialBalance !== true
           ? el(BalancePanel, { state, api, t, draft, setDraft })
           : null)
         : null,
         // ── 额度:订阅 / OpenCode Go / 网关 / 自定义余额统一成一串卡片 ──
-        tab === 'quotas' ? el(QuotasSection, { key: 'quotas', state, api, t, draft, setDraft, targetPlan: quotaTarget })
+        tab === 'quotas' ? el(QuotasSection, { key: 'quotas', state, api, t, draft, setDraft, openDisplay: () => setTab('display'), targetPlan: quotaTarget })
         : null,
         // ── 用量:热图、按模型统计、历史、按会话统计、历史数据操作 ──
         tab === 'usage' ? el(Fragment, { key: 'usage' },
@@ -1901,13 +1443,17 @@
           : null,
         // 显示设置：独立加载的交互预览，共用草稿与自动保存。
         el(BillingStatistics, { state: { ...state, displayPreviewCodex: codexQuotaCache.source === (state.config.codexQuotaSource ?? 'auto') ? codexQuotaSnapshot() : { status: 'idle', windows: {} } }, api, load: api.loadDisplay, draft, setDraft, t, locale,
-          numInput, displayOptions, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, CURRENCY_PRESETS, USAGE_POSITION_SWITCHABLE, formatMoneyUsd,
+          numInput, displayOptions, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, USAGE_POSITION_SWITCHABLE, formatMoneyUsd,
           planOptions: CODING_PLAN_ROWS.map(row => [row.id, t(row.labelKey)]),
           onNavigate: (page, plan) => { setQuotaTarget(plan); setTab(page) },
-          renderSidebar: (preview, data = state) => renderSidebarFooter({ ...data, config: preview }, true, undefined, true),
+          renderSidebar: (preview, data = state, examples = true) => renderSidebarFooter({ ...data, config: preview }, true, undefined, true, undefined, examples),
           renderCorner: data => el(CornerChips, { useCost: () => ({ state: data }) }),
           renderStyleSample: (preview, data = state, examples = true) => {
-            if (!examples) return renderSidebarFooter({ ...data, config: preview }, true, undefined, true)
+            if (preview.sidebarStyle === 'entry' && !preview.sidebarSimple) {
+              return el('div', { className: 'cm-footer-stack', style: { alignItems: 'flex-start' } },
+                el('span', { className: 'cm-btn small', style: { display: 'inline-grid', placeItems: 'center', width: '36px', height: '36px', padding: 0, borderRadius: '12px' } }, el(WalletIcon, { size: 18 })))
+            }
+            if (!examples || preview.sidebarStyle === 'icons') return renderSidebarFooter({ ...data, config: preview }, true, undefined, true)
             const simple = preview.sidebarSimple === true
             const sampleConfig = { ...preview, peakNotice: false, hideBudget: false, hideTodayCost: false,
               budget: { ...preview.budget, enabled: true, amount: Number(preview.budget?.amount) > 0 ? preview.budget.amount : 100 } }
@@ -1927,14 +1473,12 @@
           [['models', '模型定价', 'Model pricing'], ['catalog', '参考价格表', 'Price tables'], ['tools', '同步与规则', 'Sync & rules']].map(([key, zh, en]) => el('button', { key, id: 'cm-pricing-' + key, type: 'button', role: 'tab', 'aria-selected': pricingView === key, 'aria-controls': 'cm-pricing-panel', tabIndex: pricingView === key ? 0 : -1, className: 'cm-pricing-nav-item' + (pricingView === key ? ' active' : ''), onClick: () => setPricingView(key), onKeyDown: event => { const keys = ['models', 'catalog', 'tools']; const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0; if (step) { event.preventDefault(); const next = keys[(keys.indexOf(key) + step + 3) % 3]; setPricingView(next); event.currentTarget.parentElement.querySelector('#cm-pricing-' + next)?.focus() } } }, true ? en : zh))),
         el('div', { id: 'cm-pricing-panel', className: 'cm-pricing-content', role: 'tabpanel', 'aria-labelledby': 'cm-pricing-' + pricingView },
         pricingView === 'models' ?
-        el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'matching', draft, setDraft, t, locale, resolveClientPrice, prettyProviderKey, setField, priceEditor: { PriceInput, priceFactor, setPriceFactor, multiplierOptions, priceMultiplierSettings, priceAt } }) : null,
+        el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'matching', draft, setDraft, t, locale, resolveClientPrice, prettyProviderKey, setField, priceEditor: { priceFactor, priceMultiplierSettings, priceAt } }) : null,
         // 参考价格表：只在此分区挂载；未直接显示的模型保留在厂商分组。
         pricingView === 'catalog' ? el('div', { className: 'cm-pricing-catalog' },
           el('h3', { className: 'cm-h' }, t('priceTableTitle')),
-          el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'catalog', draft, setDraft, t, locale, vendorLabels: CATALOG_VENDOR_LABELS, priceEditor: { PriceInput, priceAt, priceFactor },
-            renderEditor: (provider, modelId, entry) => provider === 'deepseek'
-              ? el(PriceCard, { modelId: modelId === '__default__' ? t('defaultModelId') : modelId, entry, isDefault: modelId === '__default__', draft, setDraft, t })
-              : el(ProviderPriceCard, { provider, modelId, entry, draft, setDraft, t, api, lockedIds: provider === 'openrouter' ? state.priceLockIds ?? [] : [], releaseDisabled: JSON.stringify(draft) !== savedRef.current }) })) : null,
+          el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'catalog', draft, setDraft, t, locale, priceEditor: { priceAt, priceFactor, normalizeClientTier },
+            hasUnsavedChanges: () => JSON.stringify(draft) !== savedRef.current })) : null,
         pricingView === 'tools' ? el('div', { className: 'cm-pricing-tools' },
         el('section', { className: 'cm-pricing-tool' }, el(PeakPanel, { state, draft, setDraft, t, api }), el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'schedule', draft, setDraft, locale })),
         el('section', { className: 'cm-pricing-tool' }, el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'history', locale, disabled: busy || JSON.stringify(draft) !== savedRef.current })),
@@ -1989,18 +1533,53 @@
       ctx.effect(() => () => { unmount() }, 'cost-meter: remote contribution')
       const costMeter = ctx.get('remote.costMeter')
       if (costMeter === undefined) return
+      let subsRpc = null, desktopSubs, loadingSubs
       ctx.inject(['connection'], connectionCtx => connectionCtx.effect(() => {
         const rpc = connectionCtx.get('connection')?.rpc
+        subsRpc = rpc ?? null
+        desktopSubs?.setRpc(subsRpc)
         resetCodexQuota(rpc, () => costMeter.getPiAiCodexQuota(), () => costMeter.getChatgptSubQuota())
         notifyCodexQuota()
-        return () => { if (codexQuotaCache.rpc === rpc) { resetCodexQuota(null); notifyCodexQuota() } }
+        return () => {
+          if (subsRpc === rpc) { subsRpc = null; desktopSubs?.setRpc(null) }
+          if (codexQuotaCache.rpc === rpc) { resetCodexQuota(null); notifyCodexQuota() }
+        }
       }, 'cost-meter: Codex quota transport'))
       const readLocale = () => {
         try { return supportedLocale(ctx.get('locale')?.getSnapshot?.().active) }
         catch { return null }
       }
+      let desktopTrae, loadingTrae, desktopAgy, loadingAgy, agyDisposed = false
+      ctx.effect(() => () => { agyDisposed = true; desktopAgy?.dispose(); desktopSubs?.dispose(); desktopTrae?.dispose() }, 'cost-meter: Desktop quota transport')
       const store = makeStore({ status: 'loading', error: null, state: null }, snapshot => {
         const locale = readLocale() || supportedLocale(snapshot.state?.meta?.locale) || detectBrowserLocale()
+        if (!desktopTrae && !loadingTrae && snapshot.state?.codingPlans?.trae?.browserFallback && require.async) {
+          loadingTrae = require.async('./client.trae-quota.js').then(module => {
+            if (agyDisposed) return
+            const update = () => store.set(store.getSnapshot())
+            desktopTrae = module.mount(update)
+            update()
+          }).catch(() => {}).finally(() => { loadingTrae = null })
+        }
+        if (desktopTrae && snapshot.state) snapshot = { ...snapshot, state: desktopTrae.decorate(snapshot.state, locale) }
+        if (!desktopAgy && !loadingAgy && snapshot.state?.gatewayQuotas?.some(row => row.browserAccessDenied) && require.async) {
+          loadingAgy = require.async('./client.agy-quota.js').then(module => {
+            if (agyDisposed) return
+            const update = () => store.set(store.getSnapshot())
+            desktopAgy = module.mount(update)
+            update()
+          }).catch(() => {}).finally(() => { loadingAgy = null })
+        }
+        if (!desktopSubs && !loadingSubs && snapshot.state?.config?.gatewayQuotas?.sources?.some(row => row.type === 'subscriptions' && row.enabled && row.display !== 'off') && require.async) {
+          loadingSubs = require.async('./client.subscriptions-quota.js').then(module => {
+            if (agyDisposed) return
+            const update = () => store.set(store.getSnapshot())
+            desktopSubs = module.mount(update, subsRpc)
+            update()
+          }).catch(() => {}).finally(() => { loadingSubs = null })
+        }
+        if (desktopAgy && snapshot.state) snapshot = { ...snapshot, state: desktopAgy.decorate(snapshot.state, locale) }
+        if (desktopSubs && snapshot.state) snapshot = { ...snapshot, state: desktopSubs.decorate(snapshot.state, locale) }
         return { ...snapshot, locale, ...(snapshot.state ? { state: { ...snapshot.state, config: { ...snapshot.state.config, activeLocale: locale } } } : {}) }
       })
 
@@ -2019,6 +1598,7 @@
       let lastPoll = Date.now()
       let reloading = false
       let active = true, retrySeconds = 1
+      let retriedOpenDesignAt
       let configRevision = 0, savingConfig = 0, configWrites = Promise.resolve()
       // 宿主在价格表版本未变时省略 config.prices(占轮询载荷 56%):此时沿用上一份,
       // 保证 config.prices 在客户端始终存在(渲染与改价逻辑都按它非空处理)。
@@ -2031,7 +1611,7 @@
         return { ...next, config: { ...next.config, prices: carried } }
       }
       const reload = async () => {
-        if (!active || reloading || savingConfig) return // 保存期间不启动会读到旧配置的轮询。
+        if (!active || reloading || savingConfig) return
         const revision = configRevision
         const current = () => active && revision === configRevision && savingConfig === 0
         reloading = true
@@ -2047,6 +1627,13 @@
           retrySeconds = 1
           store.set({ status: 'ready', error: null, state: withCarriedPrices(state, prev.state) })
           if (prev.state === null) {
+            if (state.codingPlans?.opendesign?.status === 'loading') {
+              // Publish the workspace quota as soon as it finishes, even if
+              // another provider is still busy. A completed request stays cached.
+              const plan = await call('getOpenDesignState').catch(() => null)
+              if (!current()) return
+              if (plan) store.set({ status: 'ready', error: null, state: plan })
+            }
             const fresh = await call('getState')
             if (current()) store.set({ status: 'ready', error: null, state: withCarriedPrices(fresh, state) })
           }
@@ -2065,6 +1652,18 @@
       // 默认 60s 轮询,启用模型卡片时按其 10–60s 设置(页面隐藏时跳过) + visibilitychange 重新可见时立即刷新,避免冻结在加载时刻(#3)。
       const pollTimer = setInterval(() => {
         const state = store.getSnapshot().state, cfg = state?.config.sidebarModels
+        const retryAt = state?.codingPlans?.opendesign?.retryAt
+        if (!document.hidden && !savingConfig && retryAt > 0 && Date.now() >= retryAt && retriedOpenDesignAt !== retryAt) {
+          retriedOpenDesignAt = retryAt
+          const revision = configRevision
+          void call('getOpenDesignState').then(fresh => {
+            const latest = store.getSnapshot()
+            const plans = latest.state?.codingPlans
+            if (active && configRevision === revision && plans?.opendesign?.retryAt === retryAt && fresh.codingPlans?.opendesign) {
+              store.set({ ...latest, state: { ...latest.state, codingPlans: { ...plans, opendesign: fresh.codingPlans.opendesign } } })
+            }
+          }).catch(() => {})
+        }
         // 热安装首屏可早于 Host RPC 注册；失败后按 2/4/8/.../60 秒恢复，只重试读取。
         const seconds = !state ? retrySeconds : cfg?.enabled || cfg?.dock ? cfg.refreshSeconds : 60
         if (!document.hidden && Date.now() - lastPoll >= (seconds || 60) * 1000) void reload()
@@ -2096,7 +1695,7 @@
       const loadPage = name => {
         if (!pages[name]) {
           const task = loadWithDeadline(() => require.async('./client.' + name + '.js'), rpcT()('pageLoadTimeout'))
-            .then(module => module.mount(ctx, store, resolveLocale, { formatMoneyUsd, displayCostOf, formatTokens, updateConfig: patch => api.updateConfig(patch) }))
+            .then(module => module.mount(ctx, store, resolveLocale, { formatMoneyUsd, displayCostOf, formatTokens, useRenderedDocuments: true, updateConfig: patch => api.updateConfig(patch) }))
             .catch(error => { if (pages[name] === task) delete pages[name]; throw error })
           pages[name] = task
         }
@@ -2107,12 +1706,20 @@
         getHistoricalEstimate: () => call('getHistoricalEstimate'),
         recalculateHistoricalEstimate: () => call('recalculateHistoricalEstimate'),
         loadBillingStorage: () => loadPage('billing-storage'),
+        getQuotaSourceRecovery: () => call('getQuotaSourceRecovery', []),
         billingStorage: async options => call('billingStorage', [billingStorageOptionsCodec.parse(options)]),
         loadSettingsOverview: () => loadPage('settings-overview'),
         loadStatistics: () => loadPage('statistics'),
         loadOpenRouter: () => loadPage('openrouter'),
+        loadCommandCode: () => loadPage('commandcode'),
         loadCommunity: () => loadPage('community'),
         loadPricing: () => loadPage('pricing'),
+        observeSidebarDocument(node) {
+          if (node?.ownerDocument && require.async) {
+            const doc = node.ownerDocument
+            void loadPage('sidebar-order').then(page => page.observeDocument?.(doc)).catch(() => {})
+          }
+        },
         loadDisplay: () => Promise.all([loadPage('display'), loadPage('sidebar-order')]).then(([view]) => view),
         loadCodex: () => loadPage('codex'),
         reload,
@@ -2162,9 +1769,45 @@
         getTopSessions: async (limit, sort, dir) => call('getTopSessions', [limit, sort, dir]),
         refreshBalance: async () => receive(costMeter.refreshBalance(), 'rpcBalanceFailed'),
         refreshGoQuota: async () => receive(costMeter.refreshGoQuota()),
-        refreshGatewayQuota: async (sourceId = null) => receive(sourceId == null ? costMeter.refreshGatewayQuota() : costMeter.refreshGatewayQuota(sourceId)),
+        refreshGatewayQuota: async (sourceId = null) => {
+          if (loadingAgy) await loadingAgy
+          if (loadingSubs) await loadingSubs
+          if (sourceId != null) {
+            const local = desktopSubs?.refresh(sourceId) ?? desktopAgy?.refresh(sourceId)
+            if (local) return local
+            const result = await receive(costMeter.refreshGatewayQuota(sourceId))
+            if (!result.ok) {
+              if (loadingAgy) await loadingAgy
+              if (loadingSubs) await loadingSubs
+              return desktopSubs?.refresh(sourceId) ?? desktopAgy?.refresh(sourceId) ?? result
+            }
+            return result
+          }
+          const tasks = []
+          const subsTask = desktopSubs?.refresh(null)
+          if (subsTask) tasks.push(subsTask)
+          const agyTask = desktopAgy?.refresh(null)
+          if (agyTask) tasks.push(agyTask)
+          const sources = store.getSnapshot().state?.config?.gatewayQuotas?.sources ?? []
+          if (sources.some(row => row.type !== 'subscriptions')) {
+            tasks.push(receive(costMeter.refreshGatewayQuota()))
+          }
+          if (tasks.length === 0) return receive(costMeter.refreshGatewayQuota())
+          const results = await Promise.all(tasks)
+          return results.find(r => r && !r.ok) ?? results[0]
+        },
         refreshCustomBalance: async (index = null) => receive(index == null ? costMeter.refreshCustomBalance() : costMeter.refreshCustomBalance(index)),
-        refreshCodingPlan: async provider => receive(costMeter.refreshCodingPlan(provider)),
+        refreshCodingPlan: async provider => {
+          const trae = provider.split('@')[0] === 'trae'
+          if (trae) {
+            const local = desktopTrae?.refresh()
+            if (local) return local
+          }
+          const result = await receive(costMeter.refreshCodingPlan(provider))
+          if (!trae || !result.state?.codingPlans?.trae?.browserFallback) return result
+          await loadingTrae
+          return desktopTrae?.refresh() ?? result
+        },
         loginCodingPlan: async provider => receive(costMeter.loginCodingPlan(provider)),
         // OpenDesign 设备码授权:一次点击 = 开授权页 + 轮询 + 写凭据库 + 立刻刷新额度。
         loginOpenDesign: async () => receive(costMeter.loginOpenDesign()),
@@ -2191,12 +1834,19 @@
       ;['conversation.view', 'sidebar.right.pane.tab', 'conversation.input.overlay'].forEach(contextPrices)
 
       const injected = () => ({ hooks: { cost: store }, api })
+      const providerCard = 'settings.models.provider-card'
+      function CommandCodeModelCard(props) {
+        const [open, setOpen] = useState(false)
+        const state = props.useCost(s => s.state)
+        if (props.provider?.provider && props.provider.provider !== 'commandcode') return null
+        return el('details', { onToggle: e => setOpen(e.currentTarget.open) }, el('summary', null, 'CommandCode'),
+          open && state && el(BillingStatistics, { state, api, load: api.loadCommandCode }))
+      }
       slots.inject('plugins.bundle.config', () => slots.register({
         name: 'plugins.bundle.config', key: '@arzvaak/bharatcode-cost-meter', inject: injected,
       }, CostSection))
       // 标题栏费用明细入口;输入区下方入口由会话费用行(DockLine)自身承载,整行可点击,不重复注册。
       slots.inject('conversation.session.header.actions', () => slots.register({ name: 'conversation.session.header.actions', id: 'cost-meter-statistics', order: 1, inject: injected }, SessionStatisticsButton))
-      slots.inject('conversation.chat.turnTail', () => slots.register({ name: 'conversation.chat.turnTail', id: 'cost-meter-turn', order: 10, select: e => e, inject: injected }, TurnCost))
       // 通用插槽注册去重:共享「失效旧注册→bump gen→注入→生成期护栏→记录 dispose→卸载清理」逻辑。
       const slotActive = () => ({ gen: 0, dispose: null })
       const registerSlot = (active, slotName, options, component, enabled = true) => {
@@ -2215,6 +1865,7 @@
 
       // Keep saved dock/header/off choices while sharing the clickable cost entry.
       const sessionActive = slotActive()
+      const turnActive = slotActive()
       const registerSession = position => {
         const name = position === 'header' ? 'conversation.session.header.actions' : 'conversation.composer.dock'
         registerSlot(sessionActive, name, { name, id: 'cost-meter', order: position === 'header' ? -5 : 5,
@@ -2222,7 +1873,7 @@
       }
       const footerActive = slotActive()
       const registerFooter = enabled => {
-        registerSlot(footerActive, 'sidebar.footer.action', { name: 'sidebar.footer.action', id: 'cost-meter', order: 0, inject: injected }, SidebarFooter, enabled)
+        registerSlot(footerActive, 'sidebar.footer.action', { name: 'sidebar.footer.action', id: 'cost-meter', order: 0, inject: injected }, SidebarFooterSlot, enabled)
       }
       const cornerActive = slotActive()
       const registerCorner = enabled => {
@@ -2279,7 +1930,10 @@
       const registerUsageSection = (enabled, locale) => {
         registerSlot(usageSectionActive, 'settings.section', { name: 'settings.section', id: 'cost-meter-usage', order: 31, label: true ? MESSAGES.en.usageSectionLabel : MESSAGES.zh.usageSectionLabel, inject: injected }, UsagePanel, enabled)
       }
+      const commandCodeCard = slotActive()
+      let lastCommandCodeNs
       let lastPosition = null
+      let lastTurn = false
       let lastFooter = null
       let lastCorner = null
       let lastSectionLocale = null
@@ -2289,6 +1943,7 @@
         const state = store.getSnapshot().state
         if (state?.config?.sessionListCosts) void loadPage('session-list').catch(() => {})
         const position = state?.config?.position ?? 'dock'
+        const showTurn = !!state && state.config?.hideTurnCost !== true
         const showToday = state?.config?.sidebar !== false && state?.config?.hideTodayCost !== true
         const balanceDisplay = state?.config?.balance?.display ?? 'both'
         const showBalance = (balanceDisplay === 'sidebar' || balanceDisplay === 'both') && state?.config?.hideOfficialBalance !== true
@@ -2305,9 +1960,18 @@
         const cornerEnabled = state?.config?.corner?.enabled === true || state?.config?.sidebarModels?.dock === true
         const sectionLocale = resolveLocale(state?.config || { activeLocale: store.getSnapshot().locale })
         const usagePosition = state?.config?.usage?.position ?? 'cost'
+        const settingsNs = state?.commandCodeSettingsNs || 'cost-meter'
+        if (settingsNs !== lastCommandCodeNs) {
+          registerSlot(commandCodeCard, providerCard, { name: providerCard, key: settingsNs, inject: injected }, CommandCodeModelCard)
+          lastCommandCodeNs = settingsNs
+        }
         if (position !== lastPosition) {
           registerSession(position)
           lastPosition = position
+        }
+        if (showTurn !== lastTurn) {
+          registerSlot(turnActive, 'conversation.chat.turnTail', { name: 'conversation.chat.turnTail', id: 'cost-meter-turn', order: 10, select: e => e, inject: injected }, TurnCost, showTurn)
+          lastTurn = showTurn
         }
         if (footer !== lastFooter) {
           registerFooter(footer)

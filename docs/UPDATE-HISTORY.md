@@ -1,5 +1,231 @@
 # dsh-cost-meter 版本更新历史
 
+## v1.9.100（2026-11-30）—— 修复日账与会话明细差额
+
+- 修复跨日会话调整日期与另一宿主同时写账时，新增调用留在日合计却失去会话明细的问题。已有账本可用 `repair-day` 按日期和模型核对 JSONL 日志，预览多出的调用、Token 和金额，确认后备份并扣减。感谢 @Luckyre 提供 K3 日账、会话明细及本地日志的对照数据。[#620](https://github.com/Han-1413141/dsh-cost-meter/issues/620)
+- Trae 国内版个人积分、企业额度及国际版订阅在自动模式下归入 Plan。历史记录同步调整 API 支出，模型和渠道的手动分类优先。
+
+## v1.9.99（2026-11-29）—— 修复 Zod 3 环境下的会话失败
+
+- 修复 1.9.98 在使用 Zod 3 的 DSH 配置中发送消息失败的问题。费用插件随包提供校验会话和费用数据所需的 Zod 4，覆盖解压更新后也能使用。感谢 @ztan4706 提供复现步骤、版本对照并定位到对象字段的读取方式。[#616](https://github.com/Han-1413141/dsh-cost-meter/issues/616)
+- 已验证 `billion-context` 0.1.217、0.1.218 的计费与原版 CLI 接入，以及 `dsh-codex-subscription` 3.2.36 的额度读取、刷新、账号切换与授权失效处理。[#614](https://github.com/Han-1413141/dsh-cost-meter/issues/614) · [#615](https://github.com/Han-1413141/dsh-cost-meter/issues/615)
+
+## v1.9.98（2026-11-29）—— Linux 历史会话启动与 OpenDesign 首次查询
+
+- Desktop 和 Web 恢复历史会话后再加载费用和额度。会话列表不再传送每个会话的完整分模型用量，打开的会话和可选的列表费用仍按原设置显示。
+- 启动时保留实时计费入口。会话打开后，插件才加载费用界面并在后台补账。已有账本漏记当前会话时，只补这段历史。首次安装在后台导入已有记录。旧账本缺少配置备份，也可以先打开会话。
+- OpenDesign 首次自动查询遇到网络故障或服务端临时错误时，3 秒后可自动重试一次。手动刷新与同一工作区正在进行的查询共用请求。
+
+感谢 @playgithub 提供 CachyOS 上的安装与卸载对照、两个入口的复现步骤，以及首次查询失败后手动刷新成功的观察。[#608](https://github.com/Han-1413141/dsh-cost-meter/issues/608) · [#612](https://github.com/Han-1413141/dsh-cost-meter/issues/612)
+
+## v1.9.97（2026-11-28）—— Windows 启动、CommandCode 设置与 DSH 0.2.3-alpha.3
+
+- **Windows 启动。** 首次显示费用从本地账本读取。billion-context 的历史恢复在启动 30 秒后开始，普通模型请求跳过代理目录和会话快照。已有入账凭据的调用不再逐条回读流记录，同一会话的旧记录共用一次日志扫描。感谢 @C505949084 提供 Windows 11 上的启停对照、单核占用时间、账本大小和文件数量。[#610](https://github.com/Han-1413141/dsh-cost-meter/issues/610)
+- **CommandCode。** 在「设置 → 费用 → 额度」勾选 CommandCode 计划，或为任一账号配置密钥后，会出现独立的 CommandCode 标签页。取消勾选并移除最后一份密钥后，标签页隐藏。判断覆盖默认账号、未选中的账号、环境变量和旧配置，在本地完成。
+- **DSH 0.2.3-alpha.3。** 费用界面适配新的侧栏插槽、React 渲染文档和插件样式隔离。SQLite 冷归档损坏时保留重试机会，避免从迁移前的 JSONL 导入不完整的费用。
+
+## v1.9.96（2026-11-28）—— Desktop 历史会话与 OpenDesign 额度刷新
+
+- **历史会话。** DSH Desktop 0.2.3 的后台账本通过宿主的 JSONL 或 SQLite 存储服务读取用量，打开长对话时无需为其他历史会话构建会话对象。异常退出后的日志恢复和分叉会话计费也使用宿主提供的记录。
+- **OpenDesign 额度。** 启动和手动刷新共享同一次查询，OpenDesign 返回后侧栏即可显示额度，即使其他套餐还在查询。连接或响应正文停滞时，查询在 15 秒后结束，可以再次刷新。感谢 @playgithub 报告 v1.9.95 在 CachyOS 上的启动延迟，并补充手动刷新时的表现。[#608](https://github.com/Han-1413141/dsh-cost-meter/issues/608)
+
+## v1.9.95（2026-11-28）—— Desktop 历史加载与 Codex Subscription 兼容更新
+
+- **Desktop 历史加载。** 打开会话时，费用插件等待 DSH 完成历史加载，再读取会话费用。每轮费用在对应回合进入可视区域时读取。感谢 @playgithub 提供 CachyOS 上 DSH Desktop 0.2.3-alpha.2 的版本信息、OpenDesign 配置场景和停用插件后的对照结果。[#606](https://github.com/Han-1413141/dsh-cost-meter/issues/606)
+- **Codex Subscription。** 已验证 3.2.33 和 3.2.35 的额度读取、强制刷新、账号切换和授权失效恢复，兼容性监控基线更新至 3.2.35。[#602](https://github.com/Han-1413141/dsh-cost-meter/issues/602)
+
+## v1.9.94(2026-11-26)—— 供应商额度标签可选翻译
+
+- 「设置 → 费用 → 额度」新增「翻译供应商额度标签」，默认开启。DSH 和插件都使用中文时，侧栏额度卡、入口浮层、额度设置和费用总览会翻译 Total credits、Add-on credits 等固定短语。任一方使用英语时，供应商标签保留原文。Credits、7 days、动态读数和自定义标签沿用原文。感谢 @abworks-dev 提出并实现固定短语精确匹配，并复核额度卡片的构建产物。[PR #604](https://github.com/Han-1413141/dsh-cost-meter/pull/604)
+
+## v1.9.93(2026-11-26)—— CommandCode 模型服务、OpenCode Go 额度与大目录性能修复
+
+- **历史会话读取。** 修复启动回填逐个会话重复扫描整个目录的问题，并复用侧栏的会话目录缓存。在 DSH 0.2.2-rc.5 的 256 个压缩会话测试中，完整读取所有会话共读取 256 次文件头。感谢 @sigmaraye 提供 CPU 采样和插件启停对照。[#597](https://github.com/Han-1413141/dsh-cost-meter/issues/597)
+- **CommandCode。** 在「设置 → 费用 → CommandCode」管理登录、推理账号、模型、搜索和零数据保留。原有额度卡继续使用同一套宿主凭据。原生推理复用 Mars-Sea 的 CommandCode 适配器，调用费用进入现有账本。感谢 @lordraiden 整理需求与参考实现。[#596](https://github.com/Han-1413141/dsh-cost-meter/issues/596)
+- **OpenCode Go。** 在原有额度卡查看查询账号、凭据来源、最近成功时间和限额状态。额度查询迁移到官方 Go API，并可复用宿主模型配置中的密钥。Extra Usage 的实际扣款请以 OpenCode Console 为准。感谢 @lordraiden 梳理接口与计费要求。[#595](https://github.com/Han-1413141/dsh-cost-meter/issues/595)
+- **Magpie 侧栏。** 额度卡可以跟随当前会话的供应商，入口内可查看各供应商的账号。没有实际路由信息时显示待确认。插件生成的余额、积分和套餐标签随界面语言显示。感谢 @abworks-dev 实现会话跟随、账号总览和额度本地化。[#598](https://github.com/Han-1413141/dsh-cost-meter/pull/598) · [#599](https://github.com/Han-1413141/dsh-cost-meter/pull/599)
+- **用量设置。** 「每 1% 与满窗估算」宽表可在卡片内横向滚动，阅读最后一列时标题和其它卡片保持原位。感谢 @fishdivinity 提供复现步骤和布局定位。[#600](https://github.com/Han-1413141/dsh-cost-meter/issues/600)
+
+## v1.9.92（2026-11-25）—— Magpie 网关额度与 Codex Subscription 3.2.30 兼容更新
+
+- 在「设置 → 费用 → 额度」添加并启用 Magpie 网关，可查看各提供商和账号的使用比例、重置时间及余额。已配置 Magpie 连接器的用户可以留空地址，直接使用连接器线路。手动配置支持含 `/v1` 的地址，非本机 HTTP 需要显式启用。感谢 @abworks-dev 实现 Magpie 额度来源与连接器接入。[PR #591](https://github.com/Han-1413141/dsh-cost-meter/pull/591)
+- Codex Subscription 兼容基线更新至 3.2.30，覆盖额度读取、手动刷新、账号切换和授权失效恢复。[Issue #592](https://github.com/Han-1413141/dsh-cost-meter/issues/592)
+
+## v1.9.91(2026-11-25)—— 修复升级后只显示一个套餐账号与设置按钮间距
+
+- **升级后恢复同套餐的多个账号。** 对旧版已添加账号、尚无显示名单的套餐，保留当前账号并恢复已命名的账号；检测到原默认凭据时，同时显示默认账号。已手动隐藏的账号继续隐藏，无需重新输入密钥。
+- **额度页和侧栏。** 账号选择、添加、改名与编辑凭据分行显示，窄窗口按钮自动换行。紧凑侧栏保留已选账号的查询状态，单个账号查询失败时可以直接重试。新版主界面使用独立的多账号设置文件，避免复用旧版单账号选择器。
+
+## v1.9.90(2026-11-25)—— 同套餐多账号与 11 月模型定价
+
+- **同一套餐并排显示多个账号。** 在「设置 → 额度」展开套餐，在凭据区给账号命名并勾选「同时显示额度的账号」。智谱、Claude、Kimi、MiniMax、OpenRouter、火山方舟、OpenCode Go 等分别查询每个账号，支持设置、侧栏和输入框上方的额度显示。工作账号和个人账号可以独立刷新，旧的单账号配置继续生效。
+- **账本与账号池来源。** 千问和 SCNet 可将不同的 DSH 渠道分别绑定到套餐账号，单独估算 Credits。WorkBuddy 和 Trae 可展示连接插件返回的逐账号额度。Codex 等订阅可通过已有的 dsh-plugin-subscriptions 账号池查询。没有查询接口的套餐可添加多个手动账号，录入余额后保留记录时间。
+- **模型计价。** 感谢 [@Z-Only 的 PR #588](https://github.com/Han-1413141/dsh-cost-meter/pull/588) 补齐 GPT-6.2 Sol 和 Astra 的标准价、缓存写入与长上下文档。本版另收录 14 个供应商和网关的 92 条目录记录，含 82 条可按 Token 计算的价格及 10 条需按其他单位或等待公开报价的记录。补齐人民币原价、促销到期和 OpenRouter 分档，升级保留用户自定价格和已记账金额。
+- **Trae 额度。** 针对 [@2TimesMeta 在 #583 中反馈的账号池读取失败](https://github.com/Han-1413141/dsh-cost-meter/issues/583#issuecomment-7149462556)，宿主读取被拒时提供同源浏览器读取，并显示具体状态。同步收紧额度来源导入、缓存和凭据处理。
+
+## v1.9.89（2026-11-24）—— 修复主线程高 CPU 热点（#586）
+
+- **消除反复全量序列化配置树导致的 100% CPU**：读取宿主 `locale` 与官方余额模型路由时，改为优先走单命名空间内存直读（`settings.get(ns)` / `configEditor.entries()` 活跃条目 + `Volatile` 解包），不再在大型 `cordis.patch.yml` 实例上反复触发 `settings.describe({ redactSecrets: true })`；回退路径共享单次描述与 60 秒缓存，事件监听按命名空间过滤并改为惰性失效，非本地化只读 RPC 不再触发语言同步，同时加固余额晚登录自愈的 3 秒冷却守卫。感谢 @sigmaraye 在 [#586](https://github.com/Han-1413141/dsh-cost-meter/issues/586) 中的问题报告、V8 CPU 采样与根因定位。
+
+## v1.9.88（2026-11-24）—— 手机端侧栏专用适配、官方余额诊断、Trae 与多渠道订阅额度
+
+- **手机端侧栏专用适配（桌面端零改动）**：手机/触屏/Pocket 端在纵向底栏或与其他插件共存时自动收为 36 × 36 钱包按钮并浮层展开，显式「图标」布局按 §20 触控规格（36 × 36 / 12px）生效；桌面端默认卡片、图标与窄栏完全不变；另提供主动勾选的「入口（`entry`）」布局。感谢 @abworks-dev 在 #576、#581、#582 中的方案与建议。
+- **官方余额诊断与自愈**：显示设置与概览余额面板直接展示「暂无可用数据」的脱敏原因，支持就地切换「DSH 登录钱包」来源、直达余额设置并在晚登录时自动恢复。
+- **新增字节 Trae 连接器（`dsh-connect-trae`）额度支持**：覆盖国内版、企业版与国际版积分/套餐状态与多账号余额。感谢 @2TimesMeta 在 #583 中的需求与参考。
+- **新增 `dsh-plugin-subscriptions` 多渠道订阅额度支持**：经宿主鉴权 RPC 展示 Codex / Claude / Grok / Antigravity 订阅额度并接入 Codex 单卡数据源。感谢 @huct8 在 #578 中的需求。
+
+## v1.9.87（2026-11-24）—— 恢复侧栏费用卡
+
+展开侧栏时，今日费用、余额和已启用的额度卡片恢复常驻显示。即使同时安装了其他侧栏插件，也能直接看到金额，其他插件的按钮仍可使用。
+
+概览中的搜索漏记说明仍可通过余额旁的小号信息按钮查看。原有侧栏显示设置继续生效。
+
+## v1.9.86(2026-11-23)—— 搜索提示、侧栏共存、群聊计费与额度来源恢复
+
+- 概览中的搜索漏记说明收进账户余额旁的小号信息按钮。悬停或点击可查看次数，真实的余额差异仍单独提醒。
+- 侧栏底部与其他插件共用时，费用卡收为 36 × 36 的钱包按钮，点击查看完整卡片。费用插件独占底部时沿用原布局。@abworks-dev 提供了多插件布局截图和三种共存方案。[#576](https://github.com/Han-1413141/dsh-cost-meter/issues/576)
+- DS Bot 群费用汇总主控、成员的群专属会话和历史分段。开启「计入子代理」后也会汇总成员的子代理。可归属该群的外部调用从 DS Bot 用量库只读补入。@wuming-dobby 提供了数据库结构、会话示例和复现步骤。[#573](https://github.com/Han-1413141/dsh-cost-meter/issues/573)
+- 额度来源删除前可取消，误删后可撤销。重开设置后可从「恢复额度来源」找回最近删除的来源，或从旧配置备份中选取单条恢复。
+- 已验证 Codex Subscription 3.2.29 的额度读取、刷新和登录失效恢复，旧版本继续在 CI 中测试。[#575](https://github.com/Han-1413141/dsh-cost-meter/issues/575)
+
+## v1.9.85(2026-11-22)—— DSH 0.2.3 会话存储与分支计费
+
+- 官方 SQLite 会话可从费用设置导入历史，也可查看单回合费用。使用旧版时漏导的历史会在升级后补入，已手动清空历史的账本保留清空状态。
+- 分支继承的调用保留在父会话账单。JSONL 和 SQLite 都按宿主记录的继承边界区分父子调用，支持同毫秒创建、嵌套分支和普通重启。已导入的重复记录经逐项核对后备份并纠正。
+- 补齐 npm 对 `0.2.3` 预发布版的依赖范围，在 `0.2.3-alpha.2` 上验证两种存储和 Web 安装。
+
+## v1.9.84(2026-11-22)—— 历史费用日期修复与 Codex Subscription 兼容
+
+- 修复安装前历史回填的日期。跨午夜请求按发起时的本地日期计费，每天的会话明细记录当天首笔用量的时间。升级时按请求日志核对旧账，调整费用前自动备份。日志或金额对不上的记录保留原账。@aabbqq1 提供了跨日期的账本明细、调用次数与金额。[#570](https://github.com/Han-1413141/dsh-cost-meter/issues/570)
+- 验证 `dsh-codex-subscription@3.2.28` 的 npm 发布包，更新兼容基线和两套宿主 CI。GitHub Actions 报告了上游版本变化。[#569](https://github.com/Han-1413141/dsh-cost-meter/issues/569)
+
+## v1.9.83(2026-11-22)—— Antigravity-Manager 额度与计费修复
+
+- 新增 Antigravity-Manager 额度来源。设置页和侧栏可按账号查看分组额度与重置时间，也支持旧版接口返回的逐模型额度。由 @snhun 提出。[#566](https://github.com/Han-1413141/dsh-cost-meter/issues/566)
+- 修复 Kimi 余额标签重复。旧版余额数据在英文界面显示为 `Balance ¥83.32`，在中文界面显示为 `余额 ¥83.32`。@Rayawa 提供了问题截图。[#567](https://github.com/Han-1413141/dsh-cost-meter/issues/567)
+- 新增 billion-context 辅助计量开关。关闭后，新请求使用宿主计费。存储维护会回收超龄的无回执预留文件和中断分片，保留待处理回执，并在归档前恢复旧记录的计费归属。@isryanyhliu 提供了文件增长记录、修复代码和回归用例。[#563](https://github.com/Han-1413141/dsh-cost-meter/issues/563) · [PR #564](https://github.com/Han-1413141/dsh-cost-meter/pull/564)
+- 修复 OpenAI API 赠送额度预估漏计当前 UTC 日费用的问题。查询包含当天的费用时间桶，截止时间最晚到赠送额度到期时。@xu-mengnan 提交了修复和分页、到期边界测试。[PR #565](https://github.com/Han-1413141/dsh-cost-meter/pull/565)
+
+## v1.9.82(2026-11-21)—— 路由响应模型计价、Kimi 降级额度保护与总览间距修复
+
+- **路由响应模型计价回落**：当配置的路由模型 ID（如 `openrouter/auto`）无法识别计价时，自动回落使用供应商实际返回的 `responseModel` 计算费用并归属到实际模型；已定价、本地、显式免费路由与手动覆盖/动态报价配置保持原样。感谢 [@res0Nanz](https://github.com/res0Nanz) 在 [#558](https://github.com/Han-1413141/dsh-cost-meter/issues/558) 提出需求并指明日志字段路径。
+- **Kimi 降级占位响应保护**：忽略 Kimi Code 上游偶发返回的 68 字节降级占位响应（无 `usage`/`limits` 计数块与 `reset_time` 且 `used_ratio` 恒为 0），保留上一次有效额度读数与采样时间并在冷却后自动重试，不再将真实周额度覆盖为 0%。感谢 [@yzchangle](https://github.com/yzchangle) 在 [#559](https://github.com/Han-1413141/dsh-cost-meter/issues/559) 提供实测响应样本、复现步骤与解析定位。
+- **总览页「今日会话」标题行布局**：将「导出费用记录」按钮对齐到「今日会话」标题行右侧，并与下方会话列表保持统一分组间距。感谢 [@y2bz](https://github.com/y2bz) 在 [#561](https://github.com/Han-1413141/dsh-cost-meter/issues/561) 报告布局问题、附截图并定位组件位置。
+- **Codex Subscription 3.2.27 兼容核验**：验证 `dsh-codex-subscription` 3.2.27 的 npm 发布包 SHA-512 与两套 DSH 宿主回归，更新兼容基线与 CI 矩阵。版本及接口指纹变化由 [github-actions[bot]](https://github.com/apps/github-actions) 在 [#560](https://github.com/Han-1413141/dsh-cost-meter/issues/560) 报告。
+
+## v1.9.81(2026-11-20)—— 侧栏布局截图
+
+- **侧栏布局截图**。中英文仓库首页增加标准、紧凑、简洁、合并卡片与图标布局截图，使用同一组示例用量、余额和套餐额度。
+
+## v1.9.80(2026-11-20)—— 阿里云代金券修复与 Codex 插件兼容
+
+- 修复阿里云通用券和百炼券因适用范围带括号说明而被漏算的问题。感谢 [@dustplume](https://github.com/dustplume) 在 [#553](https://github.com/Han-1413141/dsh-cost-meter/issues/553) 提供脱敏的券数据、定位过滤条件并建议处理括号说明。
+- 验证 `dsh-codex-subscription` 3.2.26 与 `dsh-codex-connect` 0.2.0-alpha.16 的实际发布包，更新兼容基线与 CI。两项版本变化由 [github-actions[bot]](https://github.com/apps/github-actions) 在 [#551](https://github.com/Han-1413141/dsh-cost-meter/issues/551) 和 [#552](https://github.com/Han-1413141/dsh-cost-meter/issues/552) 报告。
+
+## v1.9.79(2026-11-20)—— DeepSeek 余额与峰谷图标
+
+- 侧栏「图标」样式将 DeepSeek 余额和峰谷时段合为一个按钮。圆环颜色显示当前时段，点击可查看余额和下次切换时间。
+- 隐藏余额时，图标金额同步遮住。多个账号使用不同币种时，展开可分别查看。
+- 感谢 [@chanyuenpang](https://github.com/chanyuenpang) 在 [#548](https://github.com/Han-1413141/dsh-cost-meter/pull/548) 贡献图标合并、时段配色和余额展示。
+
+## v1.9.78(2026-11-20)—— 额度侧栏、历史计费和渠道余额
+
+- 在额度页启用套餐后，首次成功查询会自动在侧栏显示结果。套餐、网关、积分和自定义余额卡片旁的「侧栏」开关与显示设置同步，关闭后仍可刷新额度。
+- 自定义余额可以填写归属渠道，进度条按这些渠道的当日支出计算。感谢 @PersueFree 在 [#543](https://github.com/Han-1413141/dsh-cost-meter/issues/543) 提供渠道账单和金额对照。
+- 历史重算识别失败尝试的用量、标题请求及 fork 的继承范围。标题调用缺少逐次用量时，仅在账本差额能确定价格时重算。感谢 @wexther 在 [#544](https://github.com/Han-1413141/dsh-cost-meter/issues/544) 提供日志结构和复现条件。
+- DS Bot 模式下，费用卡片显示在左栏底部，返回标准界面后恢复原位置。感谢 @Tommy8081 在 [#545](https://github.com/Han-1413141/dsh-cost-meter/issues/545) 提供布局信息。
+- DSH Desktop 关闭浏览器访问后，Antigravity 额度可通过桌面窗口已有的同源会话读取与刷新。感谢 @liluosama55 在 [#546](https://github.com/Han-1413141/dsh-cost-meter/issues/546) 报告 HTTP 403 的触发条件。
+- Host 插件可以为指定渠道和模型注册动态报价。账本保存每次调用的报价、分项和汇率。感谢 @SnowNight777 在 [#547](https://github.com/Han-1413141/dsh-cost-meter/issues/547) 提出扩展接口和历史报价需求。[接口文档](https://github.com/Han-1413141/dsh-cost-meter/blob/v1.9.78/docs/host-price-calculators.md)
+- 额度页增加 Fireworks.ai 余额来源，可配置可信的 HTTPS 余额接口，通过 DSH 凭据库鉴权，并显示余额和查询时间。感谢 @Huaweidev 在 [#549](https://github.com/Han-1413141/dsh-cost-meter/issues/549) 提出需求和自定义接口方案。
+
+## v1.9.77(2026-11-19)—— Kimi 按量付费余额修复
+
+- 修复 Kimi / Moonshot 按量付费余额达到 ¥100 时被缩小 100 倍的问题。余额统一按人民币元读取，中文界面显示「余额」，英文界面显示 `Balance`。
+- 感谢 [@Rayawa](https://github.com/Rayawa) 在 [#541](https://github.com/Han-1413141/dsh-cost-meter/issues/541) 提供 ¥100 边界复现，定位换算和翻译问题，并指出了旧测试的单位假设。
+
+## v1.9.76(2026-11-19)—— GLM 额度查询与 Codex Subscription 兼容
+
+- 修复 GLM 额度查询中状态被校验丢弃的问题，并对齐智谱官方额度查询的鉴权方式。保存当前账号的 Coding Plan API Key 后立即查询，凭据变化时清除旧额度缓存。
+- 验证 `dsh-codex-subscription` 3.2.25 的 npm 发布包，在两个 DSH 宿主版本上通过额度查询回归，并更新兼容基线和 CI。感谢 `github-actions[bot]` 在 [#539](https://github.com/Han-1413141/dsh-cost-meter/issues/539) 报告上游版本更新。
+
+## v1.9.75(2026-11-19)—— GLM 与 Antigravity 额度、阿里云代金券及搜索计费
+
+- 修复 GLM Coding Plan 额度卡的查询状态，支持识别智谱官方助手为 Claude Code 配置的套餐凭据，并处理缺少有效百分比的额度响应。
+- 支持读取 `dsh-agy-link` 多账号 Antigravity 额度，按上游数据展示模型组、剩余百分比及重置时间。感谢 [@Rayawa](https://github.com/Rayawa) 在 [#536](https://github.com/Han-1413141/dsh-cost-meter/issues/536) 提出需求并提供上游接口线索。
+- 阿里云余额展示资金账户和符合条件的代金券余额。感谢 [@Strunus](https://github.com/Strunus) 在 [#535](https://github.com/Han-1413141/dsh-cost-meter/pull/535) 报告券账户余额显示为零并贡献查询实现。
+- 北京时间 11 月 18 日 12:00 起，DeepSeek 服务端搜索按官网停止收取次数费。历史费用支持按 `deepseek-official:deepseek-search-server` 单独重算。感谢 [@XinXinTang123](https://github.com/XinXinTang123) 在 [#537](https://github.com/Han-1413141/dsh-cost-meter/issues/537) 提供变更时间、日志字段及收费复现。
+
+## v1.9.74(2026-11-19)—— 余额显示、价格模板与界面调整
+
+- 更新微信交流 5 群二维码；余额缺少预算上限时只显示金额。
+- 支持复制自定义模型价格，调整显示设置和会话费用明细。
+- 在额度页加入 OpenAI API 赠送额度预估，验证 `dsh-codex-subscription` 3.2.24。
+
+[更新说明 / Release notes](update-notes-1.9.74.md)
+
+## v1.9.73(2026-11-18)—— Magpie 官方价格补齐与长会话历史重算修复
+
+- 为旧版升级账本一次性补齐 `deepseek-flash` 官方模型条目，恢复 `magpie:deepseek/deepseek-flash` 自动匹配。
+- 过滤会话读取中的流式文本与推理增量块，解决长会话因超过 20 万原始事件上限而无法重算的问题。
+- 支持重算此前费用为 0 且含宿主自动标题等未落盘附属调用残差的会话，保留原 Token／调用数并同步消除会话明细 `0 + ?`；验证 `dsh-codex-subscription` 3.2.21。
+
+[更新说明 / Release notes](update-notes-1.9.73.md)
+
+## v1.9.72(2026-11-17)—— 官方账户渠道价格匹配修复
+
+- 恢复 deepseek-account 的官方价格匹配，覆盖精确模式、自动模式和本轮费用显示。
+- 保留自定义价格、币种、峰谷计价和已保存账单，验证 billion-context 0.1.216。
+
+[更新说明 / Release notes](update-notes-1.9.72.md)
+
+## v1.9.71(2026-11-17)—— 本地零消耗与额度显示修复
+
+- 本地零消耗显示为已知零价格，保留 Token 统计；真正缺价仍显示问号。
+- 修复 MiniMax 百分比和今日费用、余额同行文字对齐；Go 额度可点击展开详情并刷新。
+- 加入离线品牌 Logo，调整图标与金额的排列，验证两个 Codex 插件新版本。
+
+[更新说明 / Release notes](update-notes-1.9.71.md)
+
+## v1.9.70(2026-11-16)—— 工作站与套餐模型价格匹配
+
+- 补齐第三方 DeepSeek、工作站与套餐别名，以及 Magpie 多层账号路由的价格匹配。
+- 保留渠道自有价格和手动映射，区分型号、免费及本地来源，修正转发后的套餐归属。
+- 旧账单保留原匹配规则，可按新规则显式重算。
+
+[更新说明 / Release notes](update-notes-1.9.70.md)
+
+## v1.9.69(2026-11-16)—— 长上下文价格与图标侧栏
+
+- 自定义价格增加长上下文阈值与单价编辑，保留原有价格档位。
+- 新增主动选择的图标侧栏布局，点击展开余额、预算和套餐等组件。
+- 验证 billion-context 0.1.215 与 dsh-codex-subscription 3.2.17 / 3.2.18。
+
+[更新说明 / Release notes](update-notes-1.9.69.md)
+
+## v1.9.68(2026-11-16)—— 历史费用重算与差异明细
+
+- Token 完整、调用次数不同的历史记录可以重算，原调用次数保持不变。
+- 未重算记录可展开查看会话、日期、模型及用量差值。
+- 本会话费用悬停提示注明是否包含子代理。
+
+[更新说明 / Release notes](update-notes-1.9.68.md)
+
+## v1.9.67(2026-11-15)—— 26 种显示币种与余额来源选择
+
+- 显示币种扩展至 26 种，官方与自定义余额可单独选择显示币种。
+- 官方余额可手动选择当前 DSH 登录账号钱包，默认保持模型 Key 优先。
+- 多账号列表与侧栏显示各账号余额，补齐改名和删除后的切换；空凭据不计数，相同 Key 合并显示。
+- 修复调整余额展示设置后余额行消失的问题，更新凭据来源说明。
+
+[更新说明 / Release notes](update-notes-1.9.67.md)
+
+## v1.9.66(2026-11-15)—— billion-context 兼容验证与余额凭据排查
+
+- 验证 billion-context 0.1.214 的实际发布包，更新兼容基线并加入持续集成。
+- 补充官方余额 HTTP 401 与旧 Key 更换说明，保留现有余额来源顺序。
+
+[更新说明 / Release notes](update-notes-1.9.66.md)
+
 ## v1.9.65(2026-11-14)—— 套餐金额开关与账号余额、历史价格修复
 
 - 输入区套餐进度条新增“显示套餐余额”开关，默认开启。关闭后保留进度条，余额可在悬浮提示中查看，预览和保存状态同步。

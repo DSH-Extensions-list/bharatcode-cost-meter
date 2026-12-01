@@ -1,7 +1,75 @@
 /** Settings-only model search and explicit historical recalculation. */
 window.__ModuleLoader__.load({
   id: '@arzvaak/bharatcode-cost-meter', chunk: 'client.pricing.js',
-  factory: require => {
+  factory: (require, defineStyles) => {
+    function stylesheetText() {
+      let text = '.cm-repricing-scope{display:grid;gap:8px;max-width:620px;margin:16px 0}.cm-repricing-scope>label{font-size:13px;color:var(--dsw-alias-label-secondary)}.cm-repricing-scope .cm-hint{margin:0;line-height:1.6}'
+      text += '.cm-price-search{display:grid;gap:6px;min-width:0}.cm-price-search small{color:var(--dsw-alias-label-tertiary)}.cm-price-search select,.cm-price-search input{width:100%;min-width:0}.cm-repricing-warning{padding:12px;border:1px solid var(--dsw-alias-state-warn-primary,#c58a25);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}.cm-repricing-warning p{margin:8px 0 12px;line-height:1.6}.cm-repricing-history{margin-top:12px}.cm-repricing-history table{width:100%;text-align:left;font-variant-numeric:tabular-nums}.cm-repricing-history td,.cm-repricing-history th{padding:8px;border-bottom:1px solid var(--dsw-alias-border-l1)}'
+      text += '.cm-repricing-history .cm-stat-scroll{overflow-x:auto;max-width:100%}.cm-repricing-history table{min-width:560px}.cm-repricing-history th{white-space:nowrap}.cm-repricing-history td:nth-child(2){min-width:150px;max-width:260px;overflow-wrap:anywhere}'
+      text += '.cm-repricing-skipped{margin-top:12px;overflow-wrap:anywhere}.cm-repricing-skipped summary{cursor:pointer}.cm-repricing-skipped ul{padding-left:18px}.cm-repricing-skipped li+li{margin-top:12px}'
+      text += '.cm-pricing-page .cm-free-model{margin:0 0 12px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:transparent}.cm-pricing-page .cm-free-model>.cm-check{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;line-height:20px;color:var(--dsw-alias-label-primary)}.cm-pricing-page .cm-free-model input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--dsw-alias-state-business-primary)}.cm-pricing-page .cm-free-model>.cm-hint{display:block;margin:4px 0 0 24px;font-size:11px;line-height:1.5}'
+      text += '.cm-provider-schedules{margin:12px 0}.cm-provider-schedules>.cm-field{max-width:360px;margin:12px 0}.cm-peak-schedule,.cm-custom-more fieldset{min-width:0;margin:12px 0;padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px}.cm-peak-schedule{display:grid;gap:12px}.cm-custom-more .cm-check{display:flex;align-items:center;gap:8px;margin:12px 0}.cm-custom-more .cm-check input{width:auto;flex:none;margin:0}.cm-peak-schedule legend{font-size:12px}.cm-peak-schedule .cm-hint{margin:0;line-height:1.6}'
+      text += '.cm-custom-price{grid-column:1/-1;display:grid;gap:14px;margin:4px 0 12px;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-layer-1);min-width:0}.cm-custom-price legend{padding:0 6px;font-weight:500;font-size:13px}.cm-custom-price label{display:grid;gap:7px;font-size:12px;min-width:0;color:var(--dsw-alias-label-secondary)}.cm-custom-price .cm-input{width:100%;min-width:0}.cm-custom-head{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--dsw-alias-label-secondary);font-size:12px}.cm-custom-head label{display:flex;align-items:center;gap:8px}.cm-custom-head select{width:auto!important}.cm-custom-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.cm-custom-amount{position:relative;display:block}.cm-custom-amount>span{position:absolute;inset-inline-start:11px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--dsw-alias-label-tertiary)}.cm-custom-amount input{padding-inline-start:28px}.cm-custom-more summary{cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary)}.cm-custom-more .cm-custom-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0 8px}.cm-custom-price p{margin:0;line-height:1.6}@media(max-width:700px){.cm-custom-grid{grid-template-columns:1fr}.cm-custom-head{flex-wrap:wrap}}'
+      text += `
+        .cm-model-matching{display:grid;gap:12px;min-width:0;container:cm-models / inline-size;overflow-anchor:none}
+        .cm-pricing-intro{display:grid;gap:6px}.cm-pricing-intro p{line-height:1.65}
+        .cm-model-toolbar{display:flex;align-items:center;gap:12px}.cm-model-toolbar>.cm-input{flex:1;width:100%;min-width:0;box-sizing:border-box}.cm-model-toolbar>.cm-note{white-space:nowrap}
+        .cm-model-group{display:grid;gap:12px;min-width:0}.cm-pricing-group-title{margin:0;display:flex;align-items:center;gap:8px;font-weight:500;font-size:12px;color:var(--dsw-alias-label-secondary)}.cm-pricing-group-title>span{font-size:11px;color:var(--dsw-alias-label-tertiary)}
+        .cm-model-list{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;min-width:0}.cm-model-matching .cm-match-row{display:grid;gap:3px;padding:8px 12px;border:0;border-bottom:1px solid var(--dsw-alias-border-l1);border-radius:0;background:transparent;min-width:0}.cm-model-list .cm-match-row:last-child{border-bottom:0}.cm-model-list .cm-match-row[data-open=true]{background:var(--dsw-alias-bg-layer-1)}
+        .cm-model-statistics{font-size:11px;min-width:0;color:var(--dsw-alias-label-secondary)}.cm-model-statistics>summary{cursor:pointer;line-height:1.6;width:fit-content}.cm-model-statistics>summary>span{margin-left:8px}.cm-model-statistics-options{display:flex;flex-wrap:wrap;gap:8px 16px;padding:8px 0 3px}.cm-model-statistics-options .cm-check{display:flex;align-items:center;gap:6px;margin:0}.cm-model-statistics-options input{accent-color:var(--dsw-alias-state-business-primary)}
+        .cm-model-head,.cm-model-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,1fr) 72px;align-items:center;gap:12px;min-width:0}.cm-model-columns{padding:8px 12px;border-bottom:1px solid var(--dsw-alias-border-l1);font-size:11px;color:var(--dsw-alias-label-tertiary)}.cm-model-columns>span:last-child{text-align:right;white-space:nowrap}.cm-model-identity{display:grid;gap:2px;min-width:0}.cm-model-identity strong{font-size:13px;font-weight:500;line-height:1.45;overflow-wrap:anywhere}.cm-model-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}.cm-model-provider{font-size:11px;color:var(--dsw-alias-label-tertiary)}
+        .cm-model-badge{font-size:10px;color:var(--dsw-alias-label-secondary);white-space:nowrap}.cm-model-badge.needs-price{color:var(--dsw-alias-state-business-primary)}.cm-model-head>.cm-btn{font-size:12px;padding:4px 8px;justify-self:end}
+        .cm-model-source{display:grid;gap:7px;min-width:0}.cm-model-source>span{font-size:12px;color:var(--dsw-alias-label-secondary)}.cm-model-source .cm-price-search{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px}.cm-model-source .cm-price-search>small{grid-column:1/-1}.cm-model-source .cm-input{box-sizing:border-box;padding:8px 10px}
+        .cm-pricing-rules{padding:14px 0 0;border-top:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:12px}.cm-pricing-rules summary{cursor:pointer}.cm-pricing-rules .cm-field{margin:12px 0;max-width:360px}.cm-pricing-rules .cm-note{line-height:1.65}
+        .cm-pricing-empty{margin:0;padding:32px 16px;text-align:center;color:var(--dsw-alias-label-tertiary);border:1px dashed var(--dsw-alias-border-l1);border-radius:12px;font-size:13px}
+        .cm-model-matching .cm-custom-price{margin:0;padding:14px;background:var(--dsw-alias-bg-base);gap:12px;scroll-margin-block-start:12px}.cm-custom-head{flex-wrap:wrap}.cm-custom-head>span{flex:1;min-width:160px}.cm-custom-grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}.cm-custom-price .cm-input{max-width:none;box-sizing:border-box;padding-top:8px;padding-bottom:8px}.cm-custom-price .cm-custom-amount input{padding-inline-start:28px}.cm-custom-price .cm-price-multiplier{align-items:center;gap:8px}.cm-custom-price .cm-price-multiplier label{display:inline-flex;align-items:center;gap:6px}.cm-custom-price .cm-price-multiplier input{width:auto;min-width:0}.cm-custom-price .cm-hint{font-size:11px;color:var(--dsw-alias-label-tertiary)}
+        .cm-custom-effective{display:grid;gap:12px;padding:12px;background:var(--dsw-alias-bg-layer-1);border-radius:8px;font-size:12px;font-variant-numeric:tabular-nums}.cm-effective-heading{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}.cm-effective-heading>span{font-weight:500}.cm-effective-heading small,.cm-effective-grid span{color:var(--dsw-alias-label-tertiary);font-size:11px}.cm-effective-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.cm-effective-grid>div{display:grid;gap:5px;min-width:0}.cm-effective-grid strong{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+        .cm-rate-field{display:grid;gap:7px;min-width:0;font-size:12px;color:var(--dsw-alias-label-secondary)}.cm-rate-input{display:grid;grid-template-columns:minmax(0,1fr) auto 84px;gap:7px;align-items:center;min-width:0}.cm-rate-input .cm-input{width:100%;min-width:0;max-width:none;box-sizing:border-box}.cm-rate-times{color:var(--dsw-alias-label-tertiary)}.cm-rate-input .cm-factor-input{padding-inline:8px}.cm-custom-price .cm-tier-multiplier,.cm-tier-multiplier{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--dsw-alias-label-secondary)}.cm-tier-multiplier .cm-factor-input{width:100px;min-width:0;box-sizing:border-box}.cm-factor-input[aria-invalid=true]{border-color:var(--dsw-alias-state-danger-primary,#cf4e4e)}.cm-rate-input .cm-factor-input:disabled{opacity:.5}.cm-effective-tier{display:grid;gap:8px}.cm-effective-tier>span{font-size:11px;color:var(--dsw-alias-label-secondary)}.cm-custom-price>.cm-custom-grid{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+        .cm-pricing-page .cm-price-card{min-width:0;container:cm-price-editor / inline-size}.cm-pricing-page .cm-price-row{min-width:0}.cm-pricing-page .cm-price-row input{max-width:none;font-variant-numeric:tabular-nums}.cm-pricing-catalog .cm-catalog-vendor{margin-top:8px}
+        @media(max-width:480px){.cm-model-matching .cm-match-row{padding:8px 10px}.cm-model-matching .cm-custom-price{padding:10px}.cm-custom-more .cm-custom-grid{grid-template-columns:1fr}.cm-effective-grid{gap:8px}.cm-model-identity{flex-basis:100%}}
+      `
+      text += `
+        .cm-model-current{min-width:0}
+        .cm-rate-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;min-width:0;font-variant-numeric:tabular-nums}.cm-rate-item{display:grid;gap:4px;min-width:0}.cm-rate-item>span{font-size:11px;color:var(--dsw-alias-label-tertiary)}.cm-rate-item>strong{font-size:14px;font-weight:500;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}
+        .cm-model-list .cm-rate-summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.cm-model-list .cm-rate-item{gap:0}.cm-model-list .cm-rate-item>span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}.cm-model-list .cm-rate-item>strong{font-size:13px}
+        @container cm-models (max-width:640px){.cm-model-columns{display:none}.cm-model-head{grid-template-columns:minmax(0,1fr) 72px;gap:7px 12px}.cm-model-head>.cm-btn{grid-column:2;grid-row:1}.cm-model-current{grid-column:1/-1;grid-row:2}.cm-model-list .cm-rate-item{gap:1px}.cm-model-list .cm-rate-item>span{position:static;width:auto;height:auto;clip-path:none;overflow:visible;font-size:10px}.cm-model-list .cm-rate-item>strong{font-size:12px}}
+        .cm-model-editor{display:grid;gap:10px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l1);min-width:0}.cm-source-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.cm-source-choice{font:inherit;font-size:12px;padding:9px 4px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);cursor:pointer}.cm-source-choice.active{color:var(--dsw-alias-state-business-primary);border-color:var(--dsw-alias-state-business-primary);font-weight:600}.cm-source-choice:focus-visible,.cm-model-edit:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}.cm-source-explanation{font-size:12px;line-height:1.7;margin:0;color:var(--dsw-alias-label-secondary)}.cm-model-dismiss{justify-self:start;font:inherit;font-size:11px;border:0;padding:0;background:none;color:var(--dsw-alias-label-tertiary);cursor:pointer}.cm-model-dismiss:hover{color:var(--dsw-alias-state-danger-primary,#cf4e4e)}
+        .cm-reference-prices{display:grid;gap:16px;min-width:0}.cm-reference-prices>.cm-note{line-height:1.7}.cm-catalog-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.cm-catalog-toolbar>.cm-input{min-width:0;box-sizing:border-box;padding:8px 10px}.cm-catalog-toolbar>input{flex:1 1 220px}.cm-catalog-toolbar>select{flex:0 1 180px;max-width:100%}.cm-catalog-toolbar>.cm-note{white-space:nowrap;margin-inline-start:auto}
+        .cm-catalog-group{border:1px solid var(--dsw-alias-border-l1);border-radius:12px;overflow:hidden;min-width:0;container:cm-price-list / inline-size}.cm-reference-prices .cm-catalog-vendor{width:100%;margin:0;border:0;border-radius:0;padding:13px 16px;font:inherit;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);box-sizing:border-box;text-align:start}.cm-catalog-vendor>span:first-child{display:flex;align-items:center;gap:9px;min-width:0}.cm-catalog-vendor small{font-size:11px;color:var(--dsw-alias-label-tertiary);font-weight:400}.cm-pricing-chevron{display:block;flex:none;color:var(--dsw-alias-label-tertiary);transition:transform .15s ease}.cm-pricing-chevron.is-open{transform:rotate(90deg)}@media(prefers-reduced-motion:reduce){.cm-pricing-chevron{transition:none}}.cm-catalog-unit{font-size:11px;font-weight:400;color:var(--dsw-alias-label-tertiary);white-space:nowrap}.cm-catalog-list{border-top:1px solid var(--dsw-alias-border-l1)}
+        .cm-catalog-columns,.cm-catalog-model{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(74px,.35fr)) 14px;gap:14px;align-items:center;padding:12px 16px;box-sizing:border-box;min-width:0}.cm-catalog-columns{font-size:11px;color:var(--dsw-alias-label-tertiary);background:var(--dsw-alias-bg-base)}.cm-catalog-model{position:relative;width:100%;font:inherit;text-align:start;border:0;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}.cm-catalog-entry{border-top:1px solid var(--dsw-alias-border-l1)}.cm-catalog-model:hover{background:var(--dsw-alias-bg-hover,var(--dsw-alias-bg-layer-1))}.cm-catalog-model:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:-2px}.cm-catalog-entry.editing{background:var(--dsw-alias-bg-layer-1)}.cm-catalog-model-name{display:grid;gap:4px;min-width:0}.cm-catalog-model-name>strong{font-size:13px;font-weight:500;line-height:1.6;overflow-wrap:anywhere}.cm-catalog-model-name>small{font-size:11px;color:var(--dsw-alias-label-tertiary)}.cm-catalog-model .cm-rate-summary{display:contents}.cm-catalog-model .cm-rate-item>span{display:none}.cm-catalog-model .cm-rate-item>strong{font-size:13px}.cm-catalog-editor{padding:0 14px 14px}.cm-catalog-more{font:inherit;font-size:12px;color:var(--dsw-alias-state-business-primary);cursor:pointer;width:100%;padding:12px;border:0;border-top:1px solid var(--dsw-alias-border-l1);background:none}
+        .cm-catalog-manage{border-top:1px solid var(--dsw-alias-border-l1);padding-top:16px;font-size:12px;color:var(--dsw-alias-label-secondary)}.cm-catalog-manage>summary{cursor:pointer}.cm-catalog-add{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.cm-catalog-add>.cm-input{flex:1;min-width:160px}.cm-price-unit{font-size:11px;color:var(--dsw-alias-label-tertiary);white-space:nowrap}.cm-price-cell{display:grid;gap:6px;min-width:0}.cm-price-cell>.cm-price-cell-label{display:none}.cm-catalog-editor .cm-price-card{background:var(--dsw-alias-bg-base)}.cm-pricing-page .cm-price-row input{padding:8px;line-height:1.5}
+        @container cm-price-list (max-width:560px){.cm-catalog-columns{display:none}.cm-catalog-model{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.cm-catalog-model-name{grid-column:1/-1;padding-inline-end:20px}.cm-catalog-model .cm-rate-item>span{display:block}.cm-catalog-edit-caret{position:absolute;inset-inline-end:16px;top:12px}.cm-catalog-unit{font-size:10px}.cm-catalog-editor{padding:0 10px 10px}}
+        @container cm-price-editor (max-width:520px){.cm-price-row.cm-price-columns{display:none}.cm-price-row:not(.cm-price-columns){grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px}.cm-price-row>span:first-child{grid-column:1/-1;font-weight:600;color:var(--dsw-alias-label-secondary)}.cm-price-cell>.cm-price-cell-label{display:block;font-size:11px;line-height:1.5}}
+        @media(max-width:480px){.cm-source-choices{grid-template-columns:repeat(2,minmax(0,1fr))}.cm-catalog-toolbar>select{flex:1 1 140px}}
+      `
+      text += [
+        '.cm-price-search{display:block;min-width:0}',
+        '.cm-combo-control{position:relative;display:flex;align-items:center;min-width:0}',
+        '.cm-combo .cm-input{width:100%;min-width:0;padding-right:46px;text-overflow:ellipsis}',
+        // 自带清空按钮,隐藏 WebKit 的原生 ×,避免同一位置出现两个清除入口。
+        '.cm-combo .cm-combo-input::-webkit-search-cancel-button{display:none}',
+        // 清空与箭头是同一颗小图标按钮,只差位置与字号。
+        '.cm-combo-clear,.cm-combo-caret{position:absolute;display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;background:transparent;color:var(--dsw-alias-label-tertiary);line-height:1;cursor:pointer}',
+        '.cm-combo-clear{right:26px;border-radius:50%;font-size:14px}',
+        '.cm-combo-clear:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14));color:var(--dsw-alias-label-primary)}',
+        '.cm-combo-caret{right:6px;font-size:10px}',
+        // 浮层固定定位挂到 body:设置面板是宿主 overlay 里 role=dialog 的 div,它带 overflow
+        // 与自己的层叠上下文;底色沿用宿主浮层令牌(bg-layer-2),靠 elevation 的描边+阴影分层。
+        '.cm-combo-panel{position:fixed;z-index:10000;display:flex;flex-direction:column;gap:2px;box-sizing:border-box;padding:4px;border-radius:12px;background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-base,#fff)) r g b / 1);box-shadow:var(--dsw-elevation-panel,0 3px 8px rgba(0,0,0,.06),0 0 16px rgba(0,0,0,.04))}',
+        '.cm-combo-list{display:flex;flex-direction:column;gap:2px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}',
+        // flex:none 不可省:面板限高后,列内子项默认可收缩,会把每行压扁成一条、文字被裁掉。
+        '.cm-combo-option{flex:none;font:inherit;font-size:12px;line-height:1.5;text-align:left;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.cm-combo-option.active{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}',
+        '.cm-combo-option[aria-selected="true"]{color:var(--dsw-alias-state-business-primary);font-weight:600}',
+        '.cm-combo-note{margin:0;padding:4px 8px;font-size:10px;color:var(--dsw-alias-label-tertiary)}',
+        '.cm-match-row .cm-combo{flex:1;min-width:160px}',
+        '.cm-repricing-warning{padding:12px;border:1px solid var(--dsw-alias-state-warn-primary,#c58a25);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}.cm-repricing-warning p{margin:8px 0 12px;line-height:1.6}.cm-repricing-history{margin-top:12px}.cm-repricing-history table{width:100%;text-align:left;font-variant-numeric:tabular-nums}.cm-repricing-history td,.cm-repricing-history th{padding:8px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
+        // dsh-pocket 手机端适配(task-10):触发单列/换行/表格横向滚动;桌面端规则不变。
+        '@media (max-width:1023px){.cm-custom-grid,.cm-effective-grid,.cm-rate-summary{grid-template-columns:1fr}.cm-model-toolbar,.cm-custom-head,.cm-catalog-toolbar{flex-wrap:wrap}.cm-repricing-history table{min-width:480px}.cm-model-matching .cm-match-row{padding:8px 10px}}body[data-dsh-pocket-layout="mobile"] .cm-custom-grid{grid-template-columns:1fr}body[data-dsh-pocket-layout="mobile"] .cm-rate-summary{grid-template-columns:1fr}',
+      ].join('')
+      return text
+    }
+    const sheet = defineStyles?.(stylesheetText)
     const { createElement: el, Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, useId } = require('react')
     // 候选面板 portal 到 body:设置面板是宿主 overlay 里 role=dialog 的 div(不是 <dialog>
     // 元素),它带 overflow 与自己的层叠上下文;挂到 body 才既不被裁、也不被压在下层。
@@ -9,9 +77,14 @@ window.__ModuleLoader__.load({
     let createPortal = null
     try { createPortal = require('react-dom')?.createPortal ?? null } catch {}
     const runFields = ['at', 'before', 'after', 'days', 'sessions', 'skipped']
+    const validDetail = row => typeof row?.sessionId === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.date) && typeof row.model === 'string'
+      && ['usage', 'auxiliaryUsage', 'dynamicQuote', 'ledgerModelMissing', 'logModelMissing', 'dayModelMissing', 'logMissing'].includes(row.reason)
+      && Array.isArray(row.fields) && row.fields.every(item => ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'calls'].includes(item?.field)
+        && Number.isFinite(item.ledger) && item.ledger >= 0 && Number.isFinite(item.log) && item.log >= 0)
     const isRequestKey = key => ['deepseek-official:deepseek-web-search', 'deepseek-official:deepseek-web-fetch', 'deepseek-official:deepseek-search-api', 'deepseek-official:deepseek-fetch-api', 'deepseek-official:deepseek-search-server'].includes(key)
     const historySchema = { parse: value => {
-      if (!Array.isArray(value) || !value.every(row => runFields.every(key => Number.isFinite(row?.[key]) && row[key] >= 0) && (row.model === undefined || typeof row.model === 'string'))) throw new Error('Invalid recalculation history')
+      if (!Array.isArray(value) || !value.every(row => runFields.every(key => Number.isFinite(row?.[key]) && row[key] >= 0) && (row.model === undefined || typeof row.model === 'string')
+        && (row.skippedDetails === undefined || Array.isArray(row.skippedDetails) && row.skippedDetails.every(validDetail)))) throw new Error('Invalid recalculation history')
       return value
     } }
     const resultSchema = { parse: value => {
@@ -75,7 +148,7 @@ window.__ModuleLoader__.load({
       const clear = () => { if (open && query) { setQuery(''); setActive(0); return } if (value) onChange(''); closeList() }
       useLayoutEffect(() => {
         if (!open || typeof document === 'undefined') return
-        const node = inputRef.current, browser = typeof window === 'undefined' ? null : window
+        const node = inputRef.current, browser = node?.ownerDocument?.defaultView ?? (typeof window === 'undefined' ? null : window)
         // 面板恒挂到 body:设置面板是宿主 overlay 里 role=dialog 的 div(不是 <dialog> 元素),
         // 它带 overflow 与自己的层叠上下文;portal 到 body 才既不被裁、也不被压在下层。
         // 贴着输入框展开;下方空间不足时翻到上方,并按可用空间限高,避免超出窗口。
@@ -103,7 +176,8 @@ window.__ModuleLoader__.load({
         return () => { browser.removeEventListener('scroll', place, true); browser.removeEventListener('resize', place) }
       }, [open])
       useEffect(() => {
-        if (!open || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
+        const document = rootRef.current?.ownerDocument
+        if (!open || !document) return
         const dismiss = event => {
           if (rootRef.current?.contains?.(event.target) || panelRef.current?.contains?.(event.target)) return
           // 点空白关闭即丢弃未提交的筛选词,避免输入框里留着一段不是所选值的文字。
@@ -127,7 +201,7 @@ window.__ModuleLoader__.load({
           : shown.length ? (en ? 'No matches · showing the current choice' : '没有匹配的模型 · 下面是当前选择')
             : (en ? 'No matches' : '没有匹配的模型')
       // 面板直接建在 portal 目标里,不做「先就地渲染再搬家」:否则首帧会白建一整份候选。
-      const panel = open ? el('div', { ref: panelRef, className: 'cm-combo-panel', style: box ?? { visibility: 'hidden' } },
+      const panel = open ? el('div', { ref: panelRef, className: 'cm-combo-panel', 'data-plugin': '@arzvaak/bharatcode-cost-meter', style: box ?? { visibility: 'hidden' } },
         shown.length ? el('div', { className: 'cm-combo-list', id: listId, role: 'listbox', 'aria-label': label },
           shown.map((option, i) => el('button', {
             key: option.value, id: optionId(i), type: 'button', role: 'option',
@@ -188,7 +262,7 @@ window.__ModuleLoader__.load({
             onMouseDown: event => event.preventDefault(),
             onClick: () => { if (open) closeList(); else { inputRef.current?.focus?.(); openList() } },
           }, '▾')),
-        panel && createPortal ? createPortal(panel, document.body) : panel)
+        panel && createPortal ? createPortal(panel, (rootRef.current?.ownerDocument ?? document).body) : panel)
     }
 
     function RestorePrices({ state, draft, setDraft, locale, rpc }) {
@@ -303,7 +377,7 @@ window.__ModuleLoader__.load({
       return el('div', { className: 'cm-rate-field' }, el('span', null, title),
         el('div', { className: 'cm-rate-input' }, el('span', { className: 'cm-custom-amount' },
           el('span', { 'aria-hidden': true }, currency === 'CNY' ? '¥' : '$'),
-          el(priceEditor.PriceInput, { value: number, entry: value, path, plain: true, t, label,
+          el(PriceInput, { value: number, entry: value, factor, plain: true, t, label,
             emptyMode: optional ? 'clear' : 'ignore',
             placeholder: field === 'cacheWrite' ? (locale === 'en' ? 'Cached input rate' : '跟随缓存读取') : field === 'reasoning' ? (locale === 'en' ? 'Included in output' : '含在输出中') : '0', onCommit: commit })),
           el('span', { className: 'cm-rate-times', 'aria-hidden': true }, '×'),
@@ -349,14 +423,65 @@ window.__ModuleLoader__.load({
         el('p', { className: 'cm-hint' }, en ? 'Use the channel ID from model pricing. Applies to peak-enabled models and is retained when official prices sync.' : '填写模型定价中显示的渠道 ID。规则用于已启用峰谷价格的模型，同步官方价格时会保留。'))
     }
 
-    function CustomPriceEditor({ value, label, locale, onChange, t, priceEditor }) {
+    function ContextThreshold({ value, locale, onChange }) {
+      const [text, setText] = useState(String(value)), [invalid, setInvalid] = useState(false)
+      useEffect(() => { setText(String(value)); setInvalid(false) }, [value])
+      const save = () => {
+        const next = Number(text)
+        if (!text.trim() || !Number.isSafeInteger(next) || next <= 0) { setInvalid(true); return }
+        setInvalid(false); onChange(next)
+      }
+      const label = locale === 'en' ? 'Input Token threshold' : '输入 Token 阈值'
+      return el('label', { className: 'cm-field' }, label, el('input', { className: 'cm-input', type: 'number', min: 1, step: 1,
+        value: text, 'aria-label': label, 'aria-invalid': invalid,
+        title: invalid ? (locale === 'en' ? 'Enter a positive integer.' : '请输入正整数。') : label,
+        onChange: event => { setText(event.target.value); setInvalid(false) }, onBlur: save,
+        onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); save() } if (event.key === 'Escape') { event.stopPropagation(); setText(String(value)); setInvalid(false) } } }))
+    }
+
+    function LongContextEditor({ value, label, locale, onChange, t, priceEditor, fields }) {
+      const en = locale === 'en', tier = value.longContext, title = en ? 'Long context' : '长上下文'
+      return el('fieldset', { className: 'cm-long-context' }, el('legend', null, title),
+        el('label', { className: 'cm-check' }, el('input', { type: 'checkbox', checked: !!tier, onChange: event => {
+          const next = { ...value }
+          if (event.target.checked) {
+            next.longContext = { aboveInputTokens: 272000, ...Object.fromEntries(rateFields.map(field => [field, rawRate(value, field)]).filter(([, rate]) => rate != null)) }
+            if (value.separateMultipliers) for (const field of rateFields) Object.assign(next, withRateFactors(next, 'longContext', [field], priceEditor.priceFactor(value, 'base.' + field)))
+          } else delete next.longContext
+          onChange(next)
+        } }), en ? 'Enable long-context prices' : '启用长上下文价格'),
+        tier ? el(Fragment, null,
+          el(ContextThreshold, { value: tier.aboveInputTokens, locale, onChange: aboveInputTokens => onChange({ ...value, longContext: { ...tier, aboveInputTokens } }) }),
+          el('p', { className: 'cm-hint' }, en ? 'Applies when input plus cache read/write exceeds this threshold.' : '输入与缓存读写 Token 合计超过阈值时使用。'),
+          el(TierMultiplier, { value, tier: 'longContext', title: label + ' · ' + title, locale, priceEditor, onChange }),
+          el('div', { className: 'cm-custom-grid' }, ...fields.map(([field, name]) => el(RateField, { key: field, value, tier: 'longContext', field, title: name,
+            label: label + ' · ' + title + ' · ' + name, locale, currency: value.currency, priceEditor, t, onChange })))) : null)
+    }
+
+    function CustomPriceEditor({ value: saved, label, locale, onChange: save, t, priceEditor, templates }) {
       const en = locale === 'en'
+      const [template, setTemplate] = useState(null)
+      const value = template?.price ?? saved
+      const onChange = price => template ? setTemplate({ ...template, price }) : save(price)
       const { priceFactor } = priceEditor
       const fields = [['cacheMiss', en ? 'Input · cache miss' : '输入 · 未命中缓存'], ['cacheHit', en ? 'Cached input' : '缓存读取'], ['output', en ? 'Output' : '输出'], ['cacheWrite', en ? 'Cache write' : '缓存写入'], ['reasoning', en ? 'Separate reasoning' : '单独推理费用']]
       const field = ([key, title]) => el(RateField, { key, value, field: key, title, label: label + ' · ' + title, locale, currency: value.currency, priceEditor, t, onChange })
-      const tiers = [['base', en ? 'Base' : '基础价'], ...(['peak', 'offPeak'].filter(tier => value[tier]).map(tier => [tier, tier === 'peak' ? (en ? 'Peak' : '峰价') : (en ? 'Off-peak' : '谷价')]))]
+      const tiers = [['base', en ? 'Base' : '基础价'], ...(['peak', 'offPeak'].filter(tier => value[tier]).map(tier => [tier, tier === 'peak' ? (en ? 'Peak' : '峰价') : (en ? 'Off-peak' : '谷价')])), ...(value.longContext ? [['longContext', en ? 'Long context' : '长上下文']] : [])]
       return el('fieldset', { className: 'cm-custom-price', 'aria-label': label + (en ? ' · Custom price' : ' · 自定义价格') },
         el('legend', null, en ? 'Custom price · per 1M tokens' : '自定义价格 · 每百万 Token'),
+        templates.length ? el('div', { className: 'cm-field' },
+          el('span', null, en ? 'Use an existing model as a template' : '以现有模型为模板'),
+          el(SearchPriceSelect, {
+            value: template?.key ?? '', options: templates, label: en ? 'Price template' : '价格模板',
+            placeholder: en ? 'Select a custom price' : '选择已配置自定义价格的模型', locale,
+            onChange: key => {
+              const source = templates.find(option => option.value === key)
+              setTemplate(source ? { key, price: structuredClone(source.price) } : null)
+            },
+          }),
+          template ? el('div', { className: 'cm-buttons' },
+            el('button', { type: 'button', className: 'cm-btn small', onClick: () => { save(template.price); setTemplate(null) } }, en ? 'Save copied price' : '保存复制的价格'),
+            el('button', { type: 'button', className: 'cm-btn small', onClick: () => setTemplate(null) }, en ? 'Cancel' : '取消')) : null) : null,
         el('div', { className: 'cm-custom-head' }, el('span', null, en ? 'Only this channel and model' : '仅用于此渠道的这个模型'),
           el('label', null, en ? 'Currency' : '币种', el('select', { className: 'cm-input', value: value.currency, onChange: event => onChange({ ...value, currency: event.target.value }) },
             el('option', { value: 'USD' }, en ? 'USD · US dollar' : 'USD · 美元'), el('option', { value: 'CNY' }, en ? 'CNY · Yuan' : 'CNY · 人民币')))),
@@ -369,8 +494,11 @@ window.__ModuleLoader__.load({
             el('div', { className: 'cm-effective-grid' }, ...fields.slice(0, 3).map(([key, title]) => el('div', { key }, el('span', null, title), el('strong', null, (value.currency === 'CNY' ? '¥' : '$') + Number((rawRate(tier === 'base' ? value : value[tier], key) * priceFactor(value, tier + '.' + key)).toPrecision(8)).toLocaleString(en ? 'en-US' : 'zh-CN', { maximumFractionDigits: 8 })))))))),
         el('details', { className: 'cm-custom-more' }, el('summary', null, en ? 'More billing fields' : '更多计费项'),
           el('div', { className: 'cm-custom-grid' }, ...fields.slice(3).map(field)),
+          el(LongContextEditor, { value, label, locale, onChange, t, priceEditor, fields }),
           el('p', { className: 'cm-hint' }, en ? 'Leave reasoning blank when it is included in output. Leave cache write blank to use the cached input rate.' : '推理已包含在输出中时无需另填。缓存写入留空则使用缓存读取价格。')),
-        el('p', { className: 'cm-hint' }, en ? 'Enter or leave a field to save. Switching the price source keeps your custom values.' : '回车或离开输入框后保存；切换价格来源会保留已填的自定义价格。'))
+        el('p', { className: 'cm-hint' }, template
+          ? (en ? 'Edit the copied values, then save to apply them to this model.' : '可继续调整复制的数值，保存后应用到当前模型。')
+          : (en ? 'Enter or leave a field to save. Switching the price source keeps your custom values.' : '回车或离开输入框后保存；切换价格来源会保留已填的自定义价格。')))
     }
 
     function RateSummary({ entry, currency, priceEditor, locale, local = false }) {
@@ -407,6 +535,10 @@ window.__ModuleLoader__.load({
           const overrides = draft?.priceOverrides ?? config.priceOverrides ?? {}
           const dismissed = draft?.priceMatchDismissed ?? config.priceMatchDismissed ?? []
           const pricesNow = draft?.prices ?? config.prices
+          const templates = useMemo(() => Object.entries(pricesNow.custom ?? {})
+            .filter(([, price]) => price && !price.unpriced)
+            .map(([value, price]) => ({ value, label: prettyProviderKey(value), price }))
+            .sort((a, b) => a.label.localeCompare(b.label)), [pricesNow.custom, prettyProviderKey])
           const statistics = draft?.modelStatistics ?? config.modelStatistics ?? {}
           const statisticScopes = [['today', '今日费用', 'Today'], ['summary', '月度与累计', 'Monthly / all-time'], ['budget', '预算', 'Budget']]
           const byProvider = useMemo(() => ({ ...state.total?.byProviderModel, ...state.month?.byProviderModel, ...state.today?.byProviderModel,
@@ -442,9 +574,10 @@ window.__ModuleLoader__.load({
             else next[key] = value
             if (value === '__custom__' && !pricesNow.custom?.[key]) {
               const split = key.indexOf(':'), resolved = resolveClientPrice(key.slice(0, split), key.slice(split + 1), { ...config, ...draft })
-              const entry = resolved.entry ?? {}, custom = { currency: resolved.currency ?? 'USD', billingMode: 'flat', ...priceEditor?.priceMultiplierSettings(entry),
+              const entry = resolved.entry ?? {}, custom = { ...entry, currency: resolved.currency ?? 'USD', billingMode: entry.billingMode === 'deepseek-peak' ? 'deepseek-peak' : 'flat', ...priceEditor?.priceMultiplierSettings(entry),
                 cacheMiss: entry.cacheMiss ?? entry.input ?? 0, cacheHit: entry.cacheHit ?? entry.cachedInput ?? entry.cacheMiss ?? entry.input ?? 0, output: entry.output ?? 0,
                 ...(entry.cacheWrite !== undefined ? { cacheWrite: entry.cacheWrite } : {}), ...(entry.reasoning !== undefined ? { reasoning: entry.reasoning } : {}) }
+              delete custom.unpriced
               setDraft({ ...draft, priceOverrides: next, prices: { ...pricesNow, custom: { ...pricesNow.custom, [key]: custom } } })
             } else setDraft({ ...draft, priceOverrides: next })
           }
@@ -496,7 +629,7 @@ window.__ModuleLoader__.load({
                   el('span', null, en ? 'Select a reference model' : '选择参考模型'),
                   el(SearchPriceSelect, { value: source && !source.startsWith('__') ? source : '', options: targetOptions, placeholder: en ? 'Choose a price table entry' : '选择价格表条目', label, locale, onChange: value => { if (value) setOverride(key, value); else choose('auto') } }),
                   !source || source.startsWith('__') ? el('p', { className: 'cm-note' }, en ? 'Current pricing stays in effect until you choose an entry.' : '选定条目后生效，选择前仍使用原价格。') : null) : null,
-                mode === 'custom' && source === '__custom__' && pricesNow.custom?.[key] ? el(CustomPriceEditor, { value: pricesNow.custom[key], label, locale, t, priceEditor,
+                mode === 'custom' && source === '__custom__' && pricesNow.custom?.[key] ? el(CustomPriceEditor, { value: pricesNow.custom[key], label, locale, t, priceEditor, templates: templates.filter(template => template.value !== key),
                   onChange: entry => setDraft({ ...draft, prices: { ...pricesNow, custom: { ...pricesNow.custom, [key]: entry } } }) }) : null,
                 mode === 'auto' ? el('p', { className: 'cm-source-explanation' }, resolved.matched ? (en ? 'The model uses its automatically matched reference price.' : '已自动匹配参考价格，后续调用按该价格计费。') : (en ? 'No exact price found. Choose a table entry or enter a custom quote.' : '尚未命中参考价格，可选择价格表条目或填写自定义价格。')) : null,
                 mode === 'local' ? el('p', { className: 'cm-source-explanation' }, en ? 'Tokens are tracked; new calls have zero API cost.' : '保留 Token 统计，后续调用的 API 费用记为 0。') : null,
@@ -524,14 +657,215 @@ window.__ModuleLoader__.load({
       return el('svg', { className: 'cm-pricing-chevron ' + className + (open ? ' is-open' : ''), width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, el('path', { d: 'm9 5 7 7-7 7' }))
     }
 
-    function Catalog({ state, draft, setDraft, t, locale, rpc, renderEditor, vendorLabels, priceEditor }) {
+    function PriceInput({ value, entry, factor, emptyMode, placeholder, label, title, t, onCommit, plain = false }) {
+      const formatted = value == null ? '' : String(value) + (!plain && (entry.multiplier !== undefined || entry.separateMultipliers) ? ' × ' + factor : '')
+      const [text, setText] = useState(formatted), [invalid, setInvalid] = useState(false)
+      const dirty = useRef(false)
+      useEffect(() => { if (!dirty.current) setText(formatted) }, [formatted])
+      const commit = () => {
+        if (!dirty.current) return
+        const parts = text.trim().split(/\s*[×*xX]\s*/)
+        const number = /^[+]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i
+        if (text.trim() === '') {
+          dirty.current = false; setInvalid(false)
+          if (emptyMode === 'clear') onCommit(null)
+          else setText(formatted)
+          return
+        }
+        if (parts.length > 2 || !parts.every(part => number.test(part) && Number.isFinite(Number(part)))
+          || !Number.isFinite(Number(parts[0]) * (parts.length === 2 ? Number(parts[1]) : factor))) { setInvalid(true); return }
+        dirty.current = false; setInvalid(false)
+        setText(String(Number(parts[0])) + (!plain && (entry.multiplier !== undefined || entry.separateMultipliers || parts.length === 2) ? ' × ' + (parts.length === 2 ? Number(parts[1]) : factor) : ''))
+        onCommit(Number(parts[0]), parts.length === 2 ? Number(parts[1]) : undefined)
+      }
+      return el('input', { className: 'cm-input narrow', type: 'text', value: text,
+        placeholder, 'aria-label': label, 'aria-invalid': invalid,
+        title: invalid ? t('priceMultiplyInvalid') : [title, plain ? '' : t(entry.separateMultipliers ? 'priceMultiplySingle' : 'priceMultiplyAll'), value == null ? '' : '= ' + Number((value * factor).toPrecision(12))].filter(Boolean).join(' · '),
+        onChange: event => { dirty.current = true; setText(event.target.value); setInvalid(false) }, onBlur: commit,
+        onKeyDown: event => {
+          if (event.key === 'Enter') { event.preventDefault(); commit() }
+          if (event.key === 'Escape') { event.stopPropagation(); dirty.current = false; setInvalid(false); setText(formatted) }
+        } })
+    }
+    function setPriceFactor(entry, path, factor) {
+      if (factor !== undefined) {
+        if (entry.separateMultipliers) entry.multipliers = { ...entry.multipliers, [path]: factor }
+        else entry.multiplier = factor
+      }
+    }
+    function priceInput(priceEditor, entry, tier, path, field, label, t, commit, fallback = 0) {
+      const write = field === 'cacheWrite'
+      const value = tier?.[field] ?? (field === 'cacheMiss' ? tier?.input : field === 'cacheHit' ? tier?.cachedInput : undefined) ?? null
+      const fieldLabel = t({ cacheHit: 'flatCached', cacheMiss: 'flatInput', cacheWrite: 'flatCacheWrite', output: 'flatOutput' }[field])
+      return el('label', { className: 'cm-price-cell' }, el('span', { className: 'cm-price-cell-label' }, fieldLabel), el(PriceInput, { entry, value, path: path + '.' + field, factor: priceEditor.priceFactor(entry, path + '.' + field), t,
+        emptyMode: write || !['base', 'cny'].includes(path) ? 'clear' : 'ignore',
+        placeholder: write ? String(tier?.cacheHit ?? tier?.cachedInput ?? tier?.cacheMiss ?? tier?.input ?? fallback) : undefined,
+        label: label + ' · ' + fieldLabel,
+        title: write ? t('cacheWriteFallback') : undefined, onCommit: commit }))
+    }
+    function multiplierOptions(entry, t, onChange) {
+      return el('div', { className: 'cm-price-multiplier' },
+        el('label', null, el('input', { type: 'checkbox', checked: entry.separateMultipliers === true, onChange: event => onChange(event.target.checked) }), t('priceMultiplySeparate')),
+        el('span', { title: t(entry.separateMultipliers ? 'priceMultiplySingle' : 'priceMultiplyAll') }, t('priceMultiplyHint')))
+    }
+
+    function PriceCard(props) {
+      const { modelId, entry: rawEntry, isDefault, draft, setDraft, t, priceEditor } = props
+      const { priceAt, normalizeClientTier } = priceEditor
+      const entry = priceAt(rawEntry)
+      const editablePrice = raw => {
+        const next = { ...priceAt(raw) }
+        if (Array.isArray(raw.rateHistory)) {
+          const past = raw.rateHistory.filter(period => Date.parse(period.before) <= Date.now())
+          if (past.length > 0) next.rateHistory = past
+          else delete next.rateHistory
+        }
+        return next
+      }
+      const write = next => {
+        const prices = isDefault ? { ...draft.prices, default: next }
+          : { ...draft.prices, models: { ...draft.prices.models, [modelId]: next } }
+        setDraft({ ...draft, prices })
+      }
+      const setTier = (tierKey, field, value, factor) => {
+        const raw = isDefault ? draft.prices.default : draft.prices.models[modelId]
+        const next = editablePrice(raw ?? { cacheHit: 0, cacheMiss: 0, output: 0 })
+        const tier = tierKey === 'base' ? next : { ...(next[tierKey] ?? (value === null ? {} : normalizeClientTier(next))) }
+        // 可选写入价清空后恢复读取价；显式 0 保留。基础价其余三项忽略清空。
+        if (value === null) delete tier[field]
+        else tier[field] = Math.max(0, value)
+        if (tierKey !== 'base') {
+          if (Object.keys(tier).length) next[tierKey] = tier
+          else delete next[tierKey]
+        }
+        setPriceFactor(next, tierKey + '.' + field, factor)
+        write(next)
+      }
+      const remove = () => {
+        const models = { ...draft.prices.models }
+        delete models[modelId]
+        setDraft({ ...draft, prices: { ...draft.prices, models } })
+      }
+      const tierRow = (label, tierKey) => {
+        const tier = tierKey === 'base' ? entry : entry[tierKey] ?? null
+        return el('div', { className: 'cm-price-row', key: tierKey },
+          el('span', null, label),
+          ...['cacheMiss', 'cacheHit', 'cacheWrite', 'output'].map(field => el(Fragment, { key: field },
+            priceInput(priceEditor, entry, tier, tierKey, field, label, t, (v, factor) => setTier(tierKey, field, v, factor), entry.cacheHit))))
+      }
+      return el('div', { className: 'cm-price-card' },
+        el('div', { className: 'cm-price-head' },
+          el('span', { className: 'cm-price-name' }, modelId),
+          el('span', { className: 'cm-price-unit' }, draft.prices.currency ?? 'USD'),
+          el(Fragment, null,
+            entry?.legacy === true ? el('span', { className: 'cm-price-legacy' }, t('legacyModel')) : null,
+            isDefault ? el('span', { className: 'cm-price-legacy' }, t('defaultFallback')) : null,
+            isDefault ? null : el('button', { className: 'cm-btn small danger', onClick: remove }, t('remove')))),
+        // 与第三方价格卡一样，分别编辑输入、缓存读写与输出。
+        el('div', { className: 'cm-price-row cm-price-columns' },
+          el('span', null, ''),
+          el('span', null, t('flatInput')), el('span', null, t('flatCached')), el('span', null, t('flatCacheWrite')), el('span', null, t('flatOutput'))),
+        tierRow(t('tierBase'), 'base'),
+        tierRow(t('tierOffPeak'), 'offPeak'),
+        tierRow(t('tierPeak'), 'peak'),
+        multiplierOptions(entry, t, separate => write({ ...rawEntry, separateMultipliers: separate, multipliers: {} })),
+        Array.isArray(rawEntry?.rateHistory) && rawEntry.rateHistory.length > 0
+          ? el('p', { className: 'cm-note' }, t('datedPriceNote')) : null)
+    }
+
+    // ── 厂商展示名(价格表分组标题用) ────────────────────────────────────
+
+    const CATALOG_VENDOR_LABELS = {
+      deepseek: 'DeepSeek', stepfun: 'StepFun', openai: 'OpenAI', anthropic: 'Anthropic', google: 'Google Gemini',
+      moonshot: 'Moonshot (Kimi)', 'z-ai': 'Z.ai / 智谱', xai: 'xAI', alibaba: '阿里云百炼',
+      minimax: 'MiniMax', tencent: '腾讯混元', xiaomi: '小米', upstage: 'Upstage', nvidia: 'NVIDIA', mistral: 'Mistral',
+      meta: 'Meta', meituan: '美团 LongCat', 'opencode-go': 'OpenCode Go',
+    }
+
+    /** 已挂载的第三方模型价格卡(与 DeepSeek 卡片同区展示,可编辑/取消挂载)。
+     *  OpenRouter 条目若价格已偏离同步基线,标注「已自定义」并提供交回自动同步的入口。
+     *  锁定判定由宿主下发(state.priceLockIds,与刷新跳过覆盖同源),前端不自行推断。 */
+    function ProviderPriceCard(props) {
+      const { provider, modelId, entry, draft, setDraft, t, api, lockedIds, releaseDisabled, priceEditor } = props
+      const locked = Array.isArray(lockedIds) && lockedIds.includes(modelId)
+      const [releasing, setReleasing] = useState(false), [lockError, setLockError] = useState('')
+      const releaseLock = async () => {
+        if (releasing || releaseDisabled) return
+        setReleasing(true); setLockError('')
+        try { await api.releasePriceLock(modelId) }
+        catch (error) { setLockError(String(error.message ?? error)) }
+        finally { setReleasing(false) }
+      }
+      const writeModels = models => {
+        const providers = { ...(draft.prices.providers ?? {}) }
+        const table = providers[provider] ?? {}
+        providers[provider] = { ...table, models }
+        setDraft({ ...draft, prices: { ...draft.prices, providers } })
+      }
+      const setNum = (field, value, factor) => {
+        if (draft === null) return
+        const models = { ...((draft.prices.providers ?? {})[provider]?.models ?? {}) }
+        models[modelId] = { ...(models[modelId] ?? {}), [field]: Math.max(0, value) }
+        if (value === null) delete models[modelId][field]
+        // Canonical aliases may be present in imported price tables.
+        if (field === 'input') delete models[modelId].cacheMiss
+        if (field === 'cachedInput') { delete models[modelId].cacheHit; delete models[modelId].cacheRead }
+        setPriceFactor(models[modelId], 'base.' + ({ input: 'cacheMiss', cachedInput: 'cacheHit' }[field] ?? field), factor)
+        writeModels(models)
+      }
+      const setCny = (field, value, factor) => {
+        if (draft === null) return
+        const models = { ...((draft.prices.providers ?? {})[provider]?.models ?? {}) }
+        const current = models[modelId] ?? {}
+        models[modelId] = { ...current, cny: { ...current.cny, [field]: Math.max(0, value) } }
+        if (value === null) delete models[modelId].cny[field]
+        setPriceFactor(models[modelId], 'cny.' + field, factor)
+        writeModels(models)
+      }
+      const remove = () => {
+        if (draft === null) return
+        const models = { ...((draft.prices.providers ?? {})[provider]?.models ?? {}) }
+        delete models[modelId]
+        writeModels(models)
+      }
+      return el('div', { className: 'cm-price-card' },
+        el('div', { className: 'cm-price-head' },
+          el('span', { className: 'cm-price-name' }, modelId),
+          el('span', { className: 'cm-price-unit' }, entry.cny ? 'USD / CNY' : 'USD'),
+          el(Fragment, null,
+            entry?.unpriced === true ? el('span', { className: 'cm-price-legacy' }, t('catalogUnpriced')) : null,
+            locked ? el('span', { className: 'cm-price-locked', title: t('priceLockHint') }, t('priceLockBadge')) : null,
+            locked && typeof api?.releasePriceLock === 'function'
+              ? el('button', { className: 'cm-btn small', disabled: releasing || releaseDisabled, onClick: releaseLock }, t('priceLockRelease'))
+              : null,
+            el('button', { className: 'cm-btn small danger', onClick: remove }, t('unmountBtn')))),
+        lockError ? el('p', { className: 'cm-err', role: 'alert' }, lockError) : null,
+        entry?.unpriced === true
+          ? null
+          : el(Fragment, null,
+            el('div', { className: 'cm-price-row cm-price-columns' },
+              el('span', null, ''),
+              el('span', null, t('flatInput')), el('span', null, t('flatCached')), el('span', null, t('flatCacheWrite')), el('span', null, t('flatOutput'))),
+            el('div', { className: 'cm-price-row' },
+              el('span', null, 'USD'),
+              // 第三方三桶为必填计价结构:清空不提交(保留原值),避免误清成 0 价免费。
+              ...['cacheMiss', 'cacheHit', 'cacheWrite', 'output'].map(field => el(Fragment, { key: field },
+                priceInput(priceEditor, entry, entry, 'base', field, 'USD', t, (v, factor) => setNum({ cacheMiss: 'input', cacheHit: 'cachedInput' }[field] ?? field, v, factor))))),
+            entry?.cny ? el('div', { className: 'cm-price-row' },
+              el('span', null, 'CNY'),
+              ...['cacheMiss', 'cacheHit', 'cacheWrite', 'output'].map(field => el(Fragment, { key: field },
+                priceInput(priceEditor, entry, entry.cny, 'cny', field, 'CNY', t, (v, factor) => setCny(field, v, factor))))) : null,
+            multiplierOptions(entry, t, separate => writeModels({ ...draft.prices.providers[provider].models, [modelId]: { ...entry, separateMultipliers: separate, multipliers: {} } }))))
+    }
+
+    function Catalog({ state, draft, setDraft, t, locale, rpc, api, hasUnsavedChanges, priceEditor }) {
       const en = locale === 'en'
       const [query, setQuery] = useState(''), [vendor, setVendor] = useState(''), [open, setOpen] = useState({}), [limits, setLimits] = useState({}), [editing, setEditing] = useState(null), [newModel, setNewModel] = useState('')
       const prices = draft?.prices ?? state.config.prices
       const tables = useMemo(() => ({ ...prices.providers, deepseek: { models: { ...prices.models, __default__: prices.default } } }), [prices.models, prices.default, prices.providers])
       const vendors = Object.keys(tables).filter(id => Object.keys(tables[id]?.models ?? {}).length).sort((a, b) => a === b ? 0 : a === 'deepseek' ? -1 : b === 'deepseek' ? 1 : a.localeCompare(b))
       const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
-      const groups = vendors.filter(id => !vendor || vendor === id).map(id => ({ id, ids: Object.keys(tables[id].models).filter(model => words.every(word => (id + ' ' + (vendorLabels[id] ?? '') + ' ' + (model === '__default__' ? t('defaultModelId') : model)).toLowerCase().includes(word))).sort((a, b) => a === b ? 0 : a === '__default__' ? 1 : b === '__default__' ? -1 : a.localeCompare(b)) })).filter(group => group.ids.length)
+      const groups = vendors.filter(id => !vendor || vendor === id).map(id => ({ id, ids: Object.keys(tables[id].models).filter(model => words.every(word => (id + ' ' + (CATALOG_VENDOR_LABELS[id] ?? '') + ' ' + (model === '__default__' ? t('defaultModelId') : model)).toLowerCase().includes(word))).sort((a, b) => a === b ? 0 : a === '__default__' ? 1 : b === '__default__' ? -1 : a.localeCompare(b)) })).filter(group => group.ids.length)
       const total = groups.reduce((sum, group) => sum + group.ids.length, 0)
       const changeQuery = value => { setQuery(value); setLimits({}); setOpen({}) }
       const addModel = () => {
@@ -544,26 +878,31 @@ window.__ModuleLoader__.load({
         el('p', { className: 'cm-note' }, en ? 'Base rates include multipliers. Open a model to edit rates, currencies and peak/off-peak tiers.' : '列表展示含倍率的基础单价。点开模型可编辑币种、单价和峰谷档位。'),
         el('div', { className: 'cm-catalog-toolbar' },
           el('input', { type: 'search', className: 'cm-input', value: query, 'aria-label': en ? 'Search mounted prices' : '搜索已挂载价格', placeholder: en ? 'Search models or providers…' : '搜索模型或厂商…', onChange: event => changeQuery(event.target.value), onKeyDown: event => { if (event.key === 'Escape') { changeQuery(''); event.stopPropagation() } } }),
-          el('select', { className: 'cm-input', value: vendor, 'aria-label': en ? 'Filter price provider' : '筛选价格厂商', onChange: event => { setVendor(event.target.value); setLimits({}); setOpen({}) } }, el('option', { value: '' }, en ? 'All providers' : '全部厂商'), ...vendors.map(id => el('option', { key: id, value: id }, vendorLabels[id] ?? id))),
+          el('select', { className: 'cm-input', value: vendor, 'aria-label': en ? 'Filter price provider' : '筛选价格厂商', onChange: event => { setVendor(event.target.value); setLimits({}); setOpen({}) } }, el('option', { value: '' }, en ? 'All providers' : '全部厂商'), ...vendors.map(id => el('option', { key: id, value: id }, CATALOG_VENDOR_LABELS[id] ?? id))),
           el('span', { className: 'cm-note', role: 'status' }, en ? `${total} models` : `${total} 个模型`)),
         ...groups.map(({ id, ids }) => {
           const expanded = open[id] ?? (id === 'deepseek' || words.length > 0 || vendor === id)
-          const currency = id === 'deepseek' ? prices.currency ?? 'USD' : 'USD', limit = limits[id] ?? 16
+          const tableCurrency = id === 'deepseek' ? prices.currency ?? 'USD' : 'USD', limit = limits[id] ?? 16
+          const units = [...new Set(ids.map(model => tables[id].models[model]?.currency ?? tableCurrency))].join(' / ')
           return el('section', { key: id, className: 'cm-catalog-group' },
             el('button', { type: 'button', className: 'cm-catalog-vendor cm-vendor-toggle', 'aria-expanded': expanded, onClick: () => setOpen(value => ({ ...value, [id]: !expanded })) },
-              el('span', null, el(Chevron, { className: 'cm-catalog-caret', open: expanded }), vendorLabels[id] ?? id, el('small', null, ids.length)),
-              el('span', { className: 'cm-catalog-unit' }, currency + (en ? ' / 1M tokens' : ' / 百万 Token'))),
+              el('span', null, el(Chevron, { className: 'cm-catalog-caret', open: expanded }), CATALOG_VENDOR_LABELS[id] ?? id, el('small', null, ids.length)),
+              el('span', { className: 'cm-catalog-unit' }, units + (en ? ' / 1M tokens' : ' / 百万 Token'))),
             expanded ? el('div', { className: 'cm-catalog-list' },
               el('div', { className: 'cm-catalog-columns', 'aria-hidden': true }, ...[en ? 'Model' : '模型', en ? 'Input' : '输入', en ? 'Cached input' : '缓存读取', en ? 'Output' : '输出', ''].map((text, i) => el('span', { key: i }, text))),
               ...ids.slice(0, limit).map(model => {
                 const key = id + ':' + model, entry = tables[id].models[model], active = editing === key
                 const name = model === '__default__' ? t('defaultModelId') : model
+                const currency = entry?.currency ?? tableCurrency
                 const variants = entry?.peak || entry?.offPeak ? (en ? 'Peak / off-peak' : '含峰谷价格') : entry?.longContext ? (en ? 'Long context' : '含长上下文档位') : entry?.cny ? (en ? 'USD + CNY' : '美元 / 人民币') : null
                 return el('div', { key, className: 'cm-catalog-entry' + (active ? ' editing' : '') },
                   el('button', { type: 'button', className: 'cm-catalog-model', 'aria-label': name + (en ? ' · Edit price' : ' · 编辑价格'), 'aria-expanded': active, onClick: () => setEditing(active ? null : key) },
                     el('span', { className: 'cm-catalog-model-name' }, el('strong', null, name), variants ? el('small', null, variants) : null),
                     el(RateSummary, { entry, currency, priceEditor, locale }), el(Chevron, { className: 'cm-catalog-edit-caret', open: active })),
-                  active ? el('div', { className: 'cm-catalog-editor' }, renderEditor(id, model, entry),
+                  active ? el('div', { className: 'cm-catalog-editor' }, id === 'deepseek'
+                    ? el(PriceCard, { modelId: name, entry, isDefault: model === '__default__', draft, setDraft, t, priceEditor })
+                    : el(ProviderPriceCard, { provider: id, modelId: model, entry, draft, setDraft, t, api, priceEditor,
+                      lockedIds: id === 'openrouter' ? state.priceLockIds ?? [] : [], releaseDisabled: id === 'openrouter' && hasUnsavedChanges() }),
                     el(PeakPriceEditor, { value: entry, locale, t, priceEditor, label: name, currency, defaults: prices.providers?.[id]?.peakWindows ?? draft.peakWindows, onChange: value => {
                       const next = id === 'deepseek' ? { ...prices, ...(model === '__default__' ? { default: value } : { models: { ...prices.models, [model]: value } }) }
                         : { ...prices, providers: { ...prices.providers, [id]: { ...prices.providers[id], models: { ...prices.providers[id].models, [model]: value } } } }
@@ -590,6 +929,14 @@ window.__ModuleLoader__.load({
         return formatMoneyUsd(typeof native === 'number' && rate > 0 ? native / rate : row[field], state.config)
       }
       const allLabel = en ? 'All models' : '全部模型'
+      const reasons = en ? { dynamicQuote: 'Recorded dynamic quote', auxiliaryUsage: 'Missing per-call usage for title or retry requests', usage: 'Usage differs', ledgerModelMissing: 'Model missing from ledger', logModelMissing: 'Model missing from logs', dayModelMissing: 'Model missing from daily totals', logMissing: 'No replayable logs' }
+        : { dynamicQuote: '保留已入账的动态报价', auxiliaryUsage: '标题或重试请求缺少逐次用量，无法确定费用', usage: '用量不一致', ledgerModelMissing: '账本缺少此模型', logModelMissing: '日志缺少此模型', dayModelMissing: '当日汇总缺少此模型', logMissing: '无可回放日志' }
+      const skipped = row => row.skippedDetails?.length ? el('details', { key: row.at, className: 'cm-repricing-skipped' },
+        el('summary', null, new Date(row.at).toLocaleString(locale) + ' · ' + row.skipped + (en ? ' unchanged' : ' 条未重算')),
+        el('ul', null, ...row.skippedDetails.map((item, i) => el('li', { key: i },
+          el('div', null, [item.sessionId, item.date, item.model].filter(Boolean).join(' · ')),
+          el('div', null, reasons[item.reason]),
+          ...item.fields.map(field => el('div', { key: field.field }, `${field.field}: ${en ? 'ledger' : '账本'} ${field.ledger} − ${en ? 'log' : '日志'} ${field.log} = ${field.ledger - field.log}`)))))) : null
       const models = useMemo(() => [...new Set([state.today, state.month, ...(state.history ?? [])]
         .flatMap(day => Object.keys(day?.byProviderModel ?? {})))].filter(key => key.indexOf(':') > 0).sort(), [state.today, state.month, state.history])
       const options = useMemo(() => [{ value: '', label: allLabel }, ...models.map(key => ({ value: key, label: key }))], [models, allLabel])
@@ -624,7 +971,7 @@ window.__ModuleLoader__.load({
         runs.length ? el('details', { className: 'cm-repricing-history' }, el('summary', null, en ? 'Recalculation records · original amounts retained' : '重算记录 · 原金额已保留'),
           el('div', { className: 'cm-stat-scroll' }, el('table', { className: 'cm-stat-table' },
             el('thead', null, el('tr', null, ...(en ? ['Time', 'Scope', 'Before', 'After', 'Session/day records'] : ['重算时间', '范围', '原金额', '重算后', '会话日期记录']).map(s => el('th', { key: s, scope: 'col' }, s)))),
-            el('tbody', null, ...runs.map(row => el('tr', { key: row.at }, el('td', null, new Date(row.at).toLocaleString(locale)), el('td', null, row.model || allLabel), el('td', null, money(row, 'before')), el('td', null, money(row, 'after')), el('td', null, row.sessions))))))) : null)
+            el('tbody', null, ...runs.map(row => el('tr', { key: row.at }, el('td', null, new Date(row.at).toLocaleString(locale)), el('td', null, row.model || allLabel), el('td', null, money(row, 'before')), el('td', null, money(row, 'after')), el('td', null, row.sessions)))))), ...runs.map(skipped)) : null)
     }
 
     function ProviderBillingSettings({ state, draft, setDraft, locale }) {
@@ -698,70 +1045,11 @@ window.__ModuleLoader__.load({
         return (method === 'getPriceCatalog' ? catalogSchema : method === 'getRepricingHistory' ? historySchema : resultSchema).parse(result.value)
       }
       const style = document.createElement('style')
-      style.textContent = '.cm-repricing-scope{display:grid;gap:8px;max-width:620px;margin:16px 0}.cm-repricing-scope>label{font-size:13px;color:var(--dsw-alias-label-secondary)}.cm-repricing-scope .cm-hint{margin:0;line-height:1.6}'
-      style.textContent += '.cm-price-search{display:grid;gap:6px;min-width:0}.cm-price-search small{color:var(--dsw-alias-label-tertiary)}.cm-price-search select,.cm-price-search input{width:100%;min-width:0}.cm-repricing-warning{padding:12px;border:1px solid var(--dsw-alias-state-warn-primary,#c58a25);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}.cm-repricing-warning p{margin:8px 0 12px;line-height:1.6}.cm-repricing-history{margin-top:12px}.cm-repricing-history table{width:100%;text-align:left;font-variant-numeric:tabular-nums}.cm-repricing-history td,.cm-repricing-history th{padding:8px;border-bottom:1px solid var(--dsw-alias-border-l1)}'
-      style.textContent += '.cm-repricing-history .cm-stat-scroll{overflow-x:auto;max-width:100%}.cm-repricing-history table{min-width:560px}.cm-repricing-history th{white-space:nowrap}.cm-repricing-history td:nth-child(2){min-width:150px;max-width:260px;overflow-wrap:anywhere}'
-      style.textContent += '.cm-pricing-page .cm-free-model{margin:0 0 12px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:transparent}.cm-pricing-page .cm-free-model>.cm-check{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;line-height:20px;color:var(--dsw-alias-label-primary)}.cm-pricing-page .cm-free-model input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--dsw-alias-state-business-primary)}.cm-pricing-page .cm-free-model>.cm-hint{display:block;margin:4px 0 0 24px;font-size:11px;line-height:1.5}'
-      style.textContent += '.cm-provider-schedules{margin:12px 0}.cm-provider-schedules>.cm-field{max-width:360px;margin:12px 0}.cm-peak-schedule,.cm-custom-more fieldset{min-width:0;margin:12px 0;padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px}.cm-peak-schedule{display:grid;gap:12px}.cm-custom-more .cm-check{display:flex;align-items:center;gap:8px;margin:12px 0}.cm-custom-more .cm-check input{width:auto;flex:none;margin:0}.cm-peak-schedule legend{font-size:12px}.cm-peak-schedule .cm-hint{margin:0;line-height:1.6}'
-      style.textContent += '.cm-custom-price{grid-column:1/-1;display:grid;gap:14px;margin:4px 0 12px;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-layer-1);min-width:0}.cm-custom-price legend{padding:0 6px;font-weight:500;font-size:13px}.cm-custom-price label{display:grid;gap:7px;font-size:12px;min-width:0;color:var(--dsw-alias-label-secondary)}.cm-custom-price .cm-input{width:100%;min-width:0}.cm-custom-head{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--dsw-alias-label-secondary);font-size:12px}.cm-custom-head label{display:flex;align-items:center;gap:8px}.cm-custom-head select{width:auto!important}.cm-custom-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.cm-custom-amount{position:relative;display:block}.cm-custom-amount>span{position:absolute;inset-inline-start:11px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--dsw-alias-label-tertiary)}.cm-custom-amount input{padding-inline-start:28px}.cm-custom-more summary{cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary)}.cm-custom-more .cm-custom-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0 8px}.cm-custom-price p{margin:0;line-height:1.6}@media(max-width:700px){.cm-custom-grid{grid-template-columns:1fr}.cm-custom-head{flex-wrap:wrap}}'
-      document.head.appendChild(style)
-      style.textContent += `
-        .cm-model-matching{display:grid;gap:12px;min-width:0;container:cm-models / inline-size;overflow-anchor:none}
-        .cm-pricing-intro{display:grid;gap:6px}.cm-pricing-intro p{line-height:1.65}
-        .cm-model-toolbar{display:flex;align-items:center;gap:12px}.cm-model-toolbar>.cm-input{flex:1;width:100%;min-width:0;box-sizing:border-box}.cm-model-toolbar>.cm-note{white-space:nowrap}
-        .cm-model-group{display:grid;gap:12px;min-width:0}.cm-pricing-group-title{margin:0;display:flex;align-items:center;gap:8px;font-weight:500;font-size:12px;color:var(--dsw-alias-label-secondary)}.cm-pricing-group-title>span{font-size:11px;color:var(--dsw-alias-label-tertiary)}
-        .cm-model-list{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;min-width:0}.cm-model-matching .cm-match-row{display:grid;gap:3px;padding:8px 12px;border:0;border-bottom:1px solid var(--dsw-alias-border-l1);border-radius:0;background:transparent;min-width:0}.cm-model-list .cm-match-row:last-child{border-bottom:0}.cm-model-list .cm-match-row[data-open=true]{background:var(--dsw-alias-bg-layer-1)}
-        .cm-model-statistics{font-size:11px;min-width:0;color:var(--dsw-alias-label-secondary)}.cm-model-statistics>summary{cursor:pointer;line-height:1.6;width:fit-content}.cm-model-statistics>summary>span{margin-left:8px}.cm-model-statistics-options{display:flex;flex-wrap:wrap;gap:8px 16px;padding:8px 0 3px}.cm-model-statistics-options .cm-check{display:flex;align-items:center;gap:6px;margin:0}.cm-model-statistics-options input{accent-color:var(--dsw-alias-state-business-primary)}
-        .cm-model-head,.cm-model-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,1fr) 72px;align-items:center;gap:12px;min-width:0}.cm-model-columns{padding:8px 12px;border-bottom:1px solid var(--dsw-alias-border-l1);font-size:11px;color:var(--dsw-alias-label-tertiary)}.cm-model-columns>span:last-child{text-align:right;white-space:nowrap}.cm-model-identity{display:grid;gap:2px;min-width:0}.cm-model-identity strong{font-size:13px;font-weight:500;line-height:1.45;overflow-wrap:anywhere}.cm-model-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}.cm-model-provider{font-size:11px;color:var(--dsw-alias-label-tertiary)}
-        .cm-model-badge{font-size:10px;color:var(--dsw-alias-label-secondary);white-space:nowrap}.cm-model-badge.needs-price{color:var(--dsw-alias-state-business-primary)}.cm-model-head>.cm-btn{font-size:12px;padding:4px 8px;justify-self:end}
-        .cm-model-source{display:grid;gap:7px;min-width:0}.cm-model-source>span{font-size:12px;color:var(--dsw-alias-label-secondary)}.cm-model-source .cm-price-search{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px}.cm-model-source .cm-price-search>small{grid-column:1/-1}.cm-model-source .cm-input{box-sizing:border-box;padding:8px 10px}
-        .cm-pricing-rules{padding:14px 0 0;border-top:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:12px}.cm-pricing-rules summary{cursor:pointer}.cm-pricing-rules .cm-field{margin:12px 0;max-width:360px}.cm-pricing-rules .cm-note{line-height:1.65}
-        .cm-pricing-empty{margin:0;padding:32px 16px;text-align:center;color:var(--dsw-alias-label-tertiary);border:1px dashed var(--dsw-alias-border-l1);border-radius:12px;font-size:13px}
-        .cm-model-matching .cm-custom-price{margin:0;padding:14px;background:var(--dsw-alias-bg-base);gap:12px;scroll-margin-block-start:12px}.cm-custom-head{flex-wrap:wrap}.cm-custom-head>span{flex:1;min-width:160px}.cm-custom-grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}.cm-custom-price .cm-input{max-width:none;box-sizing:border-box;padding-top:8px;padding-bottom:8px}.cm-custom-price .cm-custom-amount input{padding-inline-start:28px}.cm-custom-price .cm-price-multiplier{align-items:center;gap:8px}.cm-custom-price .cm-price-multiplier label{display:inline-flex;align-items:center;gap:6px}.cm-custom-price .cm-price-multiplier input{width:auto;min-width:0}.cm-custom-price .cm-hint{font-size:11px;color:var(--dsw-alias-label-tertiary)}
-        .cm-custom-effective{display:grid;gap:12px;padding:12px;background:var(--dsw-alias-bg-layer-1);border-radius:8px;font-size:12px;font-variant-numeric:tabular-nums}.cm-effective-heading{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}.cm-effective-heading>span{font-weight:500}.cm-effective-heading small,.cm-effective-grid span{color:var(--dsw-alias-label-tertiary);font-size:11px}.cm-effective-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.cm-effective-grid>div{display:grid;gap:5px;min-width:0}.cm-effective-grid strong{font-size:14px;font-weight:600;overflow-wrap:anywhere}
-        .cm-rate-field{display:grid;gap:7px;min-width:0;font-size:12px;color:var(--dsw-alias-label-secondary)}.cm-rate-input{display:grid;grid-template-columns:minmax(0,1fr) auto 84px;gap:7px;align-items:center;min-width:0}.cm-rate-input .cm-input{width:100%;min-width:0;max-width:none;box-sizing:border-box}.cm-rate-times{color:var(--dsw-alias-label-tertiary)}.cm-rate-input .cm-factor-input{padding-inline:8px}.cm-custom-price .cm-tier-multiplier,.cm-tier-multiplier{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--dsw-alias-label-secondary)}.cm-tier-multiplier .cm-factor-input{width:100px;min-width:0;box-sizing:border-box}.cm-factor-input[aria-invalid=true]{border-color:var(--dsw-alias-state-danger-primary,#cf4e4e)}.cm-rate-input .cm-factor-input:disabled{opacity:.5}.cm-effective-tier{display:grid;gap:8px}.cm-effective-tier>span{font-size:11px;color:var(--dsw-alias-label-secondary)}.cm-custom-price>.cm-custom-grid{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
-        .cm-pricing-page .cm-price-card{min-width:0;container:cm-price-editor / inline-size}.cm-pricing-page .cm-price-row{min-width:0}.cm-pricing-page .cm-price-row input{max-width:none;font-variant-numeric:tabular-nums}.cm-pricing-catalog .cm-catalog-vendor{margin-top:8px}
-        @media(max-width:480px){.cm-model-matching .cm-match-row{padding:8px 10px}.cm-model-matching .cm-custom-price{padding:10px}.cm-custom-more .cm-custom-grid{grid-template-columns:1fr}.cm-effective-grid{gap:8px}.cm-model-identity{flex-basis:100%}}
-      `
-      style.textContent += `
-        .cm-model-current{min-width:0}
-        .cm-rate-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;min-width:0;font-variant-numeric:tabular-nums}.cm-rate-item{display:grid;gap:4px;min-width:0}.cm-rate-item>span{font-size:11px;color:var(--dsw-alias-label-tertiary)}.cm-rate-item>strong{font-size:14px;font-weight:500;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}
-        .cm-model-list .cm-rate-summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.cm-model-list .cm-rate-item{gap:0}.cm-model-list .cm-rate-item>span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}.cm-model-list .cm-rate-item>strong{font-size:13px}
-        @container cm-models (max-width:640px){.cm-model-columns{display:none}.cm-model-head{grid-template-columns:minmax(0,1fr) 72px;gap:7px 12px}.cm-model-head>.cm-btn{grid-column:2;grid-row:1}.cm-model-current{grid-column:1/-1;grid-row:2}.cm-model-list .cm-rate-item{gap:1px}.cm-model-list .cm-rate-item>span{position:static;width:auto;height:auto;clip-path:none;overflow:visible;font-size:10px}.cm-model-list .cm-rate-item>strong{font-size:12px}}
-        .cm-model-editor{display:grid;gap:10px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l1);min-width:0}.cm-source-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.cm-source-choice{font:inherit;font-size:12px;padding:9px 4px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);cursor:pointer}.cm-source-choice.active{color:var(--dsw-alias-state-business-primary);border-color:var(--dsw-alias-state-business-primary);font-weight:600}.cm-source-choice:focus-visible,.cm-model-edit:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}.cm-source-explanation{font-size:12px;line-height:1.7;margin:0;color:var(--dsw-alias-label-secondary)}.cm-model-dismiss{justify-self:start;font:inherit;font-size:11px;border:0;padding:0;background:none;color:var(--dsw-alias-label-tertiary);cursor:pointer}.cm-model-dismiss:hover{color:var(--dsw-alias-state-danger-primary,#cf4e4e)}
-        .cm-reference-prices{display:grid;gap:16px;min-width:0}.cm-reference-prices>.cm-note{line-height:1.7}.cm-catalog-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.cm-catalog-toolbar>.cm-input{min-width:0;box-sizing:border-box;padding:8px 10px}.cm-catalog-toolbar>input{flex:1 1 220px}.cm-catalog-toolbar>select{flex:0 1 180px;max-width:100%}.cm-catalog-toolbar>.cm-note{white-space:nowrap;margin-inline-start:auto}
-        .cm-catalog-group{border:1px solid var(--dsw-alias-border-l1);border-radius:12px;overflow:hidden;min-width:0;container:cm-price-list / inline-size}.cm-reference-prices .cm-catalog-vendor{width:100%;margin:0;border:0;border-radius:0;padding:13px 16px;font:inherit;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);box-sizing:border-box;text-align:start}.cm-catalog-vendor>span:first-child{display:flex;align-items:center;gap:9px;min-width:0}.cm-catalog-vendor small{font-size:11px;color:var(--dsw-alias-label-tertiary);font-weight:400}.cm-pricing-chevron{display:block;flex:none;color:var(--dsw-alias-label-tertiary);transition:transform .15s ease}.cm-pricing-chevron.is-open{transform:rotate(90deg)}@media(prefers-reduced-motion:reduce){.cm-pricing-chevron{transition:none}}.cm-catalog-unit{font-size:11px;font-weight:400;color:var(--dsw-alias-label-tertiary);white-space:nowrap}.cm-catalog-list{border-top:1px solid var(--dsw-alias-border-l1)}
-        .cm-catalog-columns,.cm-catalog-model{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(74px,.35fr)) 14px;gap:14px;align-items:center;padding:12px 16px;box-sizing:border-box;min-width:0}.cm-catalog-columns{font-size:11px;color:var(--dsw-alias-label-tertiary);background:var(--dsw-alias-bg-base)}.cm-catalog-model{position:relative;width:100%;font:inherit;text-align:start;border:0;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}.cm-catalog-entry{border-top:1px solid var(--dsw-alias-border-l1)}.cm-catalog-model:hover{background:var(--dsw-alias-bg-hover,var(--dsw-alias-bg-layer-1))}.cm-catalog-model:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:-2px}.cm-catalog-entry.editing{background:var(--dsw-alias-bg-layer-1)}.cm-catalog-model-name{display:grid;gap:4px;min-width:0}.cm-catalog-model-name>strong{font-size:13px;font-weight:500;line-height:1.6;overflow-wrap:anywhere}.cm-catalog-model-name>small{font-size:11px;color:var(--dsw-alias-label-tertiary)}.cm-catalog-model .cm-rate-summary{display:contents}.cm-catalog-model .cm-rate-item>span{display:none}.cm-catalog-model .cm-rate-item>strong{font-size:13px}.cm-catalog-editor{padding:0 14px 14px}.cm-catalog-more{font:inherit;font-size:12px;color:var(--dsw-alias-state-business-primary);cursor:pointer;width:100%;padding:12px;border:0;border-top:1px solid var(--dsw-alias-border-l1);background:none}
-        .cm-catalog-manage{border-top:1px solid var(--dsw-alias-border-l1);padding-top:16px;font-size:12px;color:var(--dsw-alias-label-secondary)}.cm-catalog-manage>summary{cursor:pointer}.cm-catalog-add{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.cm-catalog-add>.cm-input{flex:1;min-width:160px}.cm-price-unit{font-size:11px;color:var(--dsw-alias-label-tertiary);white-space:nowrap}.cm-price-cell{display:grid;gap:6px;min-width:0}.cm-price-cell>.cm-price-cell-label{display:none}.cm-catalog-editor .cm-price-card{background:var(--dsw-alias-bg-base)}.cm-pricing-page .cm-price-row input{padding:8px;line-height:1.5}
-        @container cm-price-list (max-width:560px){.cm-catalog-columns{display:none}.cm-catalog-model{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.cm-catalog-model-name{grid-column:1/-1;padding-inline-end:20px}.cm-catalog-model .cm-rate-item>span{display:block}.cm-catalog-edit-caret{position:absolute;inset-inline-end:16px;top:12px}.cm-catalog-unit{font-size:10px}.cm-catalog-editor{padding:0 10px 10px}}
-        @container cm-price-editor (max-width:520px){.cm-price-row.cm-price-columns{display:none}.cm-price-row:not(.cm-price-columns){grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px}.cm-price-row>span:first-child{grid-column:1/-1;font-weight:600;color:var(--dsw-alias-label-secondary)}.cm-price-cell>.cm-price-cell-label{display:block;font-size:11px;line-height:1.5}}
-        @media(max-width:480px){.cm-source-choices{grid-template-columns:repeat(2,minmax(0,1fr))}.cm-catalog-toolbar>select{flex:1 1 140px}}
-      `
-      style.textContent += [
-        '.cm-price-search{display:block;min-width:0}',
-        '.cm-combo-control{position:relative;display:flex;align-items:center;min-width:0}',
-        '.cm-combo .cm-input{width:100%;min-width:0;padding-right:46px;text-overflow:ellipsis}',
-        // 自带清空按钮,隐藏 WebKit 的原生 ×,避免同一位置出现两个清除入口。
-        '.cm-combo .cm-combo-input::-webkit-search-cancel-button{display:none}',
-        // 清空与箭头是同一颗小图标按钮,只差位置与字号。
-        '.cm-combo-clear,.cm-combo-caret{position:absolute;display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;background:transparent;color:var(--dsw-alias-label-tertiary);line-height:1;cursor:pointer}',
-        '.cm-combo-clear{right:26px;border-radius:50%;font-size:14px}',
-        '.cm-combo-clear:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14));color:var(--dsw-alias-label-primary)}',
-        '.cm-combo-caret{right:6px;font-size:10px}',
-        // 浮层固定定位挂到 body:设置面板是宿主 overlay 里 role=dialog 的 div,它带 overflow
-        // 与自己的层叠上下文;底色沿用宿主浮层令牌(bg-layer-2),靠 elevation 的描边+阴影分层。
-        '.cm-combo-panel{position:fixed;z-index:10000;display:flex;flex-direction:column;gap:2px;box-sizing:border-box;padding:4px;border-radius:12px;background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-base,#fff)) r g b / 1);box-shadow:var(--dsw-elevation-panel,0 3px 8px rgba(0,0,0,.06),0 0 16px rgba(0,0,0,.04))}',
-        '.cm-combo-list{display:flex;flex-direction:column;gap:2px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}',
-        // flex:none 不可省:面板限高后,列内子项默认可收缩,会把每行压扁成一条、文字被裁掉。
-        '.cm-combo-option{flex:none;font:inherit;font-size:12px;line-height:1.5;text-align:left;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-        '.cm-combo-option.active{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}',
-        '.cm-combo-option[aria-selected="true"]{color:var(--dsw-alias-state-business-primary);font-weight:600}',
-        '.cm-combo-note{margin:0;padding:4px 8px;font-size:10px;color:var(--dsw-alias-label-tertiary)}',
-        '.cm-match-row .cm-combo{flex:1;min-width:160px}',
-        '.cm-repricing-warning{padding:12px;border:1px solid var(--dsw-alias-state-warn-primary,#c58a25);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}.cm-repricing-warning p{margin:8px 0 12px;line-height:1.6}.cm-repricing-history{margin-top:12px}.cm-repricing-history table{width:100%;text-align:left;font-variant-numeric:tabular-nums}.cm-repricing-history td,.cm-repricing-history th{padding:8px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
-        // dsh-pocket 手机端适配(task-10):触发单列/换行/表格横向滚动;桌面端规则不变。
-        '@media (max-width:1023px){.cm-custom-grid,.cm-effective-grid,.cm-rate-summary{grid-template-columns:1fr}.cm-model-toolbar,.cm-custom-head,.cm-catalog-toolbar{flex-wrap:wrap}.cm-repricing-history table{min-width:480px}.cm-model-matching .cm-match-row{padding:8px 10px}}body[data-dsh-pocket-layout="mobile"] .cm-custom-grid{grid-template-columns:1fr}body[data-dsh-pocket-layout="mobile"] .cm-rate-summary{grid-template-columns:1fr}',
-      ].join('')
+      if (!sheet?.managed) {
+        style.textContent = stylesheetText()
+        document.head.appendChild(style)
+        sheet?.track(style)
+      }
       ctx.effect(() => () => style.remove(), 'cost-meter: pricing settings styles')
       return props => props.mode === 'external' ? el(ExternalUsagePanel, props) : props.mode === 'check' ? el(BillingCheck, props) : props.mode === 'peak-settings' ? el(PeakPanel, props) : props.mode === 'schedule' ? el(ProviderScheduleSettings, props) : props.mode === 'billing' ? el(ProviderBillingSettings, props) : props.mode === 'matching' ? el(Matching, props) : props.mode === 'catalog' ? el(Fragment,null,el(CustomSettings,props),el(Catalog,{...props,rpc})) : el(props.mode === 'restore' ? RestorePrices : History, { ...props, rpc })
     }

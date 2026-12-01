@@ -3,7 +3,6 @@
  * 计费数学部分基于内置价格表,离线可跑;官方页面解析失败时仅告警不中断。
  */
 import assert from 'node:assert/strict'
-import './zai-candidates.mjs'
 import './statistics-cache.mjs'
 import './ledger-concurrency.mjs'
 import './ledger-lock-recovery.mjs'
@@ -142,6 +141,7 @@ process.on('exit', () => { globalThis.fetch = defaultFetch })
 // This fixture temporarily changes DSH_HOME. Static imports with top-level await
 // run concurrently, so wait until the other home-changing fixtures have finished.
 await import('./statistics-warmup.mjs')
+await import('./zai-candidates.mjs')
 
 // 每个验证进程使用独立临时目录，双时区同时执行时不互相删除账本。
 const suiteRoot = mkdtempSync(join(osTmpdir(), 'cm-verify-'))
@@ -168,14 +168,14 @@ const displaySource = readFileSync(new URL('../src/display/index.js', import.met
 // classic script 语法错误不触发 error 事件、宿主只报「loaded without registering」,
 // 而本套件此前只做字符串断言、从不解析该文件——语法错误一路溜到线上。
 // 这里用 vm.Script 整份编译(只编译不执行,window 引用无碍),任何语法错误当场失败。
-for (const browserBundle of ['../lib/client.js', '../lib/client.settings-overview.js', '../lib/client.codex.js', '../lib/client.statistics.js', '../lib/client.openrouter.js', '../lib/client.community.js', '../lib/client.pricing.js', '../lib/client.display.js']) {
+for (const browserBundle of ['../lib/client.ui.js', '../lib/client.settings-overview.js', '../lib/client.codex.js', '../lib/client.statistics.js', '../lib/client.openrouter.js', '../lib/client.community.js', '../lib/client.pricing.js', '../lib/client.display.js']) {
   const src = readFileSync(new URL(browserBundle, import.meta.url), 'utf8')
   new vm.Script(src, { filename: browserBundle })
 }
 console.log('[ok] 浏览器端 bundle 语法门禁(client.js vm 编译)通过')
 // DSH STORE runtime byte bound: lib/client.js (bounded artifact) must stay < 262144
 {
-  const st = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  const st = readFileSync(new URL('../lib/client.ui.js', import.meta.url), 'utf8')
   assert.ok(Buffer.byteLength(st, 'utf8') < 262144, 'lib/client.js < 262144 bytes (DSH STORE per-file bound, src -> lib via esbuild)')
   console.log('[ok] lib/client.js runtime byte bound (<262144) 通过 (' + Buffer.byteLength(st, 'utf8') + ' bytes)')
 }
@@ -201,7 +201,7 @@ console.log('[ok] 浏览器端 bundle 语法门禁(client.js vm 编译)通过')
 // 此门禁在良性 DOM 桩里真正执行 bundle 顶层并全程求值 factory,任何初始化期
 // 引用错误(自引用 const / 顶层 use-before-init)当场失败。
 {
-  const src = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  const src = readFileSync(new URL('../lib/client.ui.js', import.meta.url), 'utf8')
   const benign = () => new Proxy(function () { return benign() }, { get: () => benign(), apply: () => benign() })
   const ctx = {
     console, Date, JSON, Math, Object, Array, String, Number, Boolean, Set, Map, Promise,
@@ -223,7 +223,7 @@ console.log('[ok] 浏览器端 bundle 语法门禁(client.js vm 编译)通过')
   ctx.localStorage = benign()
   ctx.location = benign()
   vm.createContext(ctx)
-  new vm.Script(src, { filename: '../lib/client.js' }).runInContext(ctx)
+  new vm.Script(src, { filename: '../lib/client.ui.js' }).runInContext(ctx)
   assert.ok(typeof factory === 'function', 'client.js 经 __ModuleLoader__ 注册了 factory')
   factory(name => name === 'react'
     ? {
@@ -264,8 +264,8 @@ console.log('[ok] 浏览器端 bundle 语法门禁(client.js vm 编译)通过')
   assert.ok(src96.includes('live.accounts.length === 0') && src96.includes("if (rows.length === 0) rows.push({ name: t('gatewayQuotaEmpty')"), '无账号的来源隐藏；空额度账号保留切换入口')
   // 挂载:SidebarFooter 早退条件与节点插入都包含网关卡片(此前整条路径无 gateway 分支)。
   assert.ok(src96.includes('!showToday && !peakOn && gatewayNodes.length === 0) return null'), 'issue #96:SidebarFooter 早退条件纳入网关卡片与独立峰谷条')
-  assert.ok(src96.includes('nodes.push(...gatewayNodes)'), 'issue #96:SidebarFooter 节点序列插入网关卡片(计划卡之后、Codex 之前)')
-  assert.ok(src96.indexOf('nodes.push(...gatewayNodes)') > src96.indexOf("MiniMaxPlanBox, { key: 'plan:' + id, state, wide, api: api }") && src96.indexOf('nodes.push(...gatewayNodes)') < src96.indexOf('el(CodexPlanBox'), 'issue #96:网关卡片排序在计划卡之后、Codex 探测卡之前')
+  const gatewayInsert = src96.indexOf('nodes.push(...(filterGateways ? filterGateways(gatewayNodes) : gatewayNodes))')
+  assert.ok(gatewayInsert > src96.indexOf("MiniMaxPlanBox, { key: 'plan:' + id, state, wide, api: api }") && gatewayInsert < src96.indexOf('el(CodexPlanBox'), 'issue #96:网关卡片排序在计划卡之后、Codex 探测卡之前')
   // 行渲染:复用 MiniMax 行(已用口径/告警阈值一致),Provider 前缀与 credits 兜底都在。
   assert.ok(/function GatewayQuotaBox[\s\S]*miniMaxRow\(name, win, direction, t\)/.test(src96), 'issue #96:网关卡片行渲染复用 miniMaxRow(与计划卡同口径)')
   assert.ok(/function GatewayQuotaBox[\s\S]*GATEWAY_PROVIDER_LABELS\[account\.provider\]/.test(src96), 'issue #96:多账号时行标签带 Provider 前缀')
@@ -274,7 +274,7 @@ console.log('[ok] 浏览器端 bundle 语法门禁(client.js vm 编译)通过')
   // utf-8 输出契约:宿主模块路由按 text/javascript; charset=utf-8 下发,中文按原文输出。
   const buildSrc = readFileSync(new URL('../scripts/build.mjs', import.meta.url), 'utf8')
   assert.ok(buildSrc.includes("charset: 'utf8'"), 'build 固定 charset:utf8(ascii 转义会让 bundle 虚涨 ~15KB)')
-  assert.ok(!/\\u[0-9A-Fa-f]{4}/.test(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8').slice(0, 4000)), 'lib/client.js 产物不再含 \\uXXXX 转义(utf-8 原文输出)')
+  assert.ok(!/\\u[0-9A-Fa-f]{4}/.test(readFileSync(new URL('../lib/client.ui.js', import.meta.url), 'utf8').slice(0, 4000)), 'lib/client.js 产物不再含 \\uXXXX 转义(utf-8 原文输出)')
   console.log('[ok] 网关额度侧边栏接线(issue #96:display 门控 + 卡片挂载 + 行渲染复用)通过')
 }
 
@@ -375,7 +375,7 @@ console.log('[ok] usdFromCost(CNY 折算/USD 原值/非法兜底/往返抵消)�
   assert.equal(sanitizeConfig({ ...sanitizeConfig({}), pricingCurrency: 'x' }).pricingCurrency, 'USD', '非法币种清洗回落 USD')
   zhLedger.config = cnyPatch.config
   // 100 万输入(未命中) + 100 万输出 = 1 + 2 = 3 元,除汇率 7.2 入账。
-  zhLedger.account({ input: 1_000_000, output: 1_000_000, cacheRead: 0, cacheWrite: 0 }, 'deepseek-v4-flash', 's-cny', Date.now())
+  zhLedger.account({ input: 1_000_000, output: 1_000_000, cacheRead: 0, cacheWrite: 0 }, 'deepseek-v4-flash', 's-cny', Date.now(), 'deepseek')
   // 第三方 flat 价(恒美元):3 + 9 = 12 美元原值入账,不随主表币种折算。
   zhLedger.account({ input: 1_000_000, output: 1_000_000, cacheRead: 0, cacheWrite: 0 }, 'flat-model', 's-flat', Date.now(), 'openrouter')
   zhLedger.flush()
@@ -608,7 +608,7 @@ console.log('[ok] 周末全谷价新规(区间/窗口/档位/相位)通过')
   writeFileSync(join(logDir, 'session.jsonl'), records.map(record => JSON.stringify(record)).join('\n') + '\n')
   const ledger = new Ledger(sanitizeConfig({ peakHolidays: [] }), {}, join(root, 'ledger.json'))
   ledger.scheduleWrite = () => {}
-  ledger.account(tokens, 'deepseek-v4-flash', id, midAutumn)
+  ledger.account(tokens, 'deepseek-v4-flash', id, midAutumn, 'deepseek')
   const date = localDayKey(midAutumn)
   const oldCost = ledger.days[date].cost
   ledger.config.peakHolidays = [...DEFAULT_PEAK_HOLIDAYS]
@@ -734,12 +734,12 @@ console.log('[ok] provider 隔离/未知模型/reasoning/旧模型清理断言�
 process.env.DSH_HOME = join(tmpdir(), 'dsh-cost-meter-test-home')
 await removeFixture(process.env.DSH_HOME, { recursive: true, force: true })
 const ledger = Ledger.open()
-ledger.account({ input: 10000, output: 5000, cacheRead: 90000, cacheWrite: 10000 }, 'deepseek-v4-pro', 'session-legacy', preMs)
-ledger.account({ input: 100, output: 50, cacheRead: 0, cacheWrite: 0 }, 'deepseek-v4-pro', 'session-a', Date.now())
-ledger.account({ input: 200, output: 80, cacheRead: 10, cacheWrite: 0 }, 'deepseek-v4-flash', 'session-b', Date.now())
+ledger.account({ input: 10000, output: 5000, cacheRead: 90000, cacheWrite: 10000 }, 'deepseek-v4-pro', 'session-legacy', preMs, 'deepseek')
+ledger.account({ input: 100, output: 50, cacheRead: 0, cacheWrite: 0 }, 'deepseek-v4-pro', 'session-a', Date.now(), 'deepseek')
+ledger.account({ input: 200, output: 80, cacheRead: 10, cacheWrite: 0 }, 'deepseek-v4-flash', 'session-b', Date.now(), 'deepseek')
 ledger.account({ input: 300, output: 90, cacheRead: 0, cacheWrite: 0 }, 'unknown-model-x', undefined, Date.now())
 // NaN/负数 token 防护:非数字/负数按 0 处理,不污染账本聚合(该调用成本为 0)。
-ledger.account({ input: -100, output: 'not-a-number', cacheRead: null, cacheWrite: undefined }, 'deepseek-v4-pro', 'session-legacy', preMs)
+ledger.account({ input: -100, output: 'not-a-number', cacheRead: null, cacheWrite: undefined }, 'deepseek-v4-pro', 'session-legacy', preMs, 'deepseek')
 ledger.flush()
 const reloaded = Ledger.open()
 const legacyDay = Object.values(reloaded.days).find(d => Array.isArray(d.sessions) && d.sessions.some(s => s.id === 'session-legacy'))
@@ -750,7 +750,8 @@ assert.equal(legacySession.input, 10000, 'legacy 会话 token 入账正确')
 assert.ok(legacyDay.byProviderModel['deepseek:deepseek-v4-pro'], '账本保存 provider/model 明细')
 console.log('[ok] 账本入账(含分界前 legacyBase)通过')
 console.log('[ok] 今日记录:', JSON.stringify(reloaded.today(), null, 2))
-console.log('[ok] default 回退计费生效(unknown-model-x 用 default 价)')
+assert.equal(reloaded.today().byProviderModel['unknown:unknown-model-x'].cost, 0, '未知模型保留用量，不套用默认价')
+console.log('[ok] 未知模型保留用量，费用等待明确价格')
 
 // 4) 配置补丁校验。
 const patchOk = applyConfigPatch(reloaded.config, { currency: 'USD', symbol: '$', exchangeRate: 1, decimals: 6 })
@@ -767,12 +768,12 @@ const patchBad2 = applyConfigPatch(reloaded.config, { unknownKey: 1 })
 console.log('[ok] 未知键被拒:', patchBad2.errors.join(';'))
 
 // 4.1) peakNotice 开关:默认开启,非法值拒绝,合法值生效。
-assert.equal(reloaded.config.peakNotice, true, '默认 peakNotice 开启')
+assert.equal(reloaded.config.peakNotice, false, 'Peak notices are opt-in in the English distribution')
 const patchNoticeBad = applyConfigPatch(reloaded.config, { peakNotice: 'yes' })
 assert.ok(patchNoticeBad.errors.length > 0, 'peakNotice 非布尔被拒')
-const patchNoticeOk = applyConfigPatch(reloaded.config, { peakNotice: false })
+const patchNoticeOk = applyConfigPatch(reloaded.config, { peakNotice: true })
 assert.equal(patchNoticeOk.errors.length, 0, 'peakNotice=false 合法')
-assert.equal(patchNoticeOk.config.peakNotice, false, 'peakNotice=false 生效')
+assert.equal(patchNoticeOk.config.peakNotice, true, 'Peak notices can be enabled')
 // 4.2) peakStyle 样式切换:默认 compact,合法值生效,非法值拒绝。
 assert.equal(reloaded.config.peakStyle, 'compact', 'peakStyle 默认 compact')
 const patchStyleBad = applyConfigPatch(reloaded.config, { peakStyle: 'fancy' })
@@ -893,7 +894,7 @@ assert.equal(migLedger.pendingWrite, false, '迁移本身不触发落盘(结果�
 const migChoice = applyConfigPatch(migLedger.config, { codingPlans: { minimax: { enabled: true, display: 'settings', refreshMinutes: 15, apiKey: '' } } })
 assert.equal(migChoice.errors.length, 0, '迁移后用户可显式改 display')
 migLedger.config = migChoice.config
-migLedger.account({ input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, 'deepseek-v4-flash', 'mig-session', Date.now())
+migLedger.account({ input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, 'deepseek-v4-flash', 'mig-session', Date.now(), 'deepseek')
 migLedger.flush()
 const migReopened = Ledger.open()
 assert.equal(migReopened.config.codingPlans.minimax.display, 'settings', '用户显式选择 settings 被尊重(标记防止重复迁移)')
@@ -906,7 +907,7 @@ writeFileSync(migPath, JSON.stringify({
 }), 'utf8')
 const migAgain = Ledger.open()
 assert.equal(migAgain.config.codingPlans.minimax.display, 'both', '无标记时重跑迁移结果一致(幂等)')
-migAgain.account({ input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, 'deepseek-v4-flash', 'mig-session', Date.now())
+migAgain.account({ input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, 'deepseek-v4-flash', 'mig-session', Date.now(), 'deepseek')
 migAgain.flush()
 const migPersisted = JSON.parse(readFileSync(migPath, 'utf8'))
 assert.ok(Array.isArray(migPersisted.migrations) && migPersisted.migrations.includes('v1.5.26-coding-plan-sidebar-display'), 'migrations 标记随 flush 落盘')
@@ -1064,12 +1065,12 @@ const mmFlat = parseMiniMaxRemains({
 assert.equal(mmFlat['5h'].percent, 25, 'MiniMax 平铺 5 小时窗按计数推导')
 assert.equal(mmFlat['7d'].percent, 80, 'MiniMax 平铺周窗按计数推导')
 assert.ok(mmFlat['5h'].resetsAt.length > 0, 'MiniMax 平铺窗携带重置时刻')
-// 无计数只有剩余百分比(嵌套 data.data + 比例形态)。
+// 无计数只有剩余百分比(嵌套 data.data + 小数百分比)。
 const mmFlatPct = parseMiniMaxRemains({
   base_resp: { status_code: 0 },
   data: { current_interval_remaining_percent: 0.6, current_weekly_remaining_percent: 20 },
 })
-assert.equal(mmFlatPct['5h'].percent, 40, 'MiniMax 剩余比例反推已用(<=1 视为比例)')
+assert.equal(mmFlatPct['5h'].percent, 99.4, 'MiniMax 剩余 0.6% 对应已用 99.4%')
 assert.equal(mmFlatPct['7d'].percent, 80, 'MiniMax 剩余百分比反推已用')
 // status=3 不限量窗不展示。
 const mmUnlimited = parseMiniMaxRemains({
@@ -1263,7 +1264,7 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
 // 校验(applyConfigPatch)与清洗(sanitizeConfig)链 + 双端声明与客户端组件接线断言。
 {
   const base = sanitizeConfig({})
-  assert.equal(base.peakAlertEnabled, true, '弹窗提醒默认开启')
+  assert.equal(base.peakAlertEnabled, false, 'Peak alerts are opt-in')
   assert.equal(base.peakAlertAhead, 2, '默认提前 2 分钟')
   assert.equal(base.peakAlertTarget, 'both', '默认提醒峰和谷')
   const patched = applyConfigPatch(base, { peakAlertEnabled: false, peakAlertAhead: 5, peakAlertTarget: 'peak' })
@@ -1277,7 +1278,7 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
   assert.ok(applyConfigPatch(base, { peakAlertTarget: 'nope' }).errors.length > 0, '非法提醒类型被拒')
   assert.ok(applyConfigPatch(base, { peakAlertEnabled: 'yes' }).errors.length > 0, '非布尔开关被拒')
   const conv = sanitizeConfig({ ...base, peakAlertEnabled: 'x', peakAlertAhead: 99, peakAlertTarget: 'y' })
-  assert.equal(conv.peakAlertEnabled, true, '非法开关清洗为开(默认)')
+  assert.equal(conv.peakAlertEnabled, false, 'Invalid values use the default')
   assert.equal(conv.peakAlertAhead, 2, '越界提前量收敛回 2')
   assert.equal(conv.peakAlertTarget, 'both', '非法类型收敛 both')
   // 双端声明与客户端接线:typert config schema、PeakAlert 组件、浮层注册、类型过滤逻辑、设置 UI。
@@ -1335,7 +1336,7 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
 // showSessionId 白名单修复的防回归断言)。
 {
   const base = sanitizeConfig({})
-  assert.equal(base.hideOfficialBalance, false, '隐藏官方余额默认关闭')
+  assert.equal(base.hideOfficialBalance, true, 'Official balance is hidden by default')
   assert.equal(base.hideTodayCost, false, '隐藏今日消耗默认关闭')
   assert.equal(base.hideBudget, false, '旧配置默认显示预算卡片')
   const hiddenBudget = applyConfigPatch(sanitizeConfig({ budget: { enabled: true, amount: 75 } }), { hideBudget: true })
@@ -1344,7 +1345,7 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
   assert.equal(hiddenBudget.config.budget.amount, 75)
   assert.equal(stateSchema.shape.config.parse(hiddenBudget.config).hideBudget, true)
   assert.ok(applyConfigPatch(base, { hideBudget: 'yes' }).errors.length > 0)
-  assert.equal(base.sidebarTodayMetric, 'cost', '侧边栏默认显示费用')
+  assert.equal(base.sidebarTodayMetric, 'tokens', 'The sidebar shows token usage by default')
   assert.equal(applyConfigPatch(base, { sidebarTodayMetric: 'tokens' }).config.sidebarTodayMetric, 'tokens', '可切换显示 Token')
   assert.ok(applyConfigPatch(base, { sidebarTodayMetric: 'unknown' }).errors.length > 0, '未知显示方式被拒绝')
   const patched = applyConfigPatch(base, { hideOfficialBalance: true, hideTodayCost: true })
@@ -1353,7 +1354,7 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
   assert.equal(patched.config.hideTodayCost, true, '隐藏今日消耗可开启')
   assert.ok(applyConfigPatch(base, { hideOfficialBalance: 'yes' }).errors.length > 0, '非布尔 hideOfficialBalance 被拒')
   assert.ok(applyConfigPatch(base, { hideTodayCost: 'yes' }).errors.length > 0, '非布尔 hideTodayCost 被拒')
-  assert.equal(sanitizeConfig({ ...base, hideOfficialBalance: 'x' }).hideOfficialBalance, false, '非法 hideOfficialBalance 清洗为关')
+  assert.equal(sanitizeConfig({ ...base, hideOfficialBalance: 'x' }).hideOfficialBalance, true, 'Invalid hideOfficialBalance uses the default')
   assert.equal(sanitizeConfig({ ...base, hideTodayCost: 'x' }).hideTodayCost, false, '非法 hideTodayCost 清洗为关')
   const hostTypert = readFileSync(new URL('../lib/typert.host.js', import.meta.url), 'utf8')
   assert.ok(hostTypert.includes('hideOfficialBalance: z.boolean().optional()'), 'typert config 声明 hideOfficialBalance(网关不剥离)')
@@ -1433,7 +1434,7 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
 // balance.clickHintSeen 门控,「知道了」永久消失。
 {
   const base = sanitizeConfig({})
-  assert.equal(base.balance.clickHintSeen, false, 'clickHintSeen 默认未引导')
+  assert.equal(base.balance.clickHintSeen, true, 'The balance click hint is suppressed by default')
   const patched = applyConfigPatch(base, { balance: { clickHintSeen: true } })
   assert.equal(patched.errors.length, 0, 'clickHintSeen 布尔补丁通过')
   assert.equal(patched.config.balance.clickHintSeen, true, '引导标记可写入且不破坏其余字段')
@@ -1453,11 +1454,11 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
   // 六类图框接线:官方余额(框+行)、自定义余额(框+行)、Coding Plan(通用+MiniMax)。
   assert.equal((clientSource.match(/useClickRefresh\(api \? \(\) => api\.refreshBalance\(\) : null\)/g) ?? []).length, 2, '官方余额框/行均接 refreshBalance')
   assert.equal((clientSource.match(/useClickRefresh\(api \? \(\) => api\.refreshCustomBalance\(index\) : null\)/g) ?? []).length, 2, '自定义余额框/行均接 refreshCustomBalance(多配置形态按条目 index 刷新,issue #79)')
-  assert.ok(clientSource.includes("useClickRefresh(api ? () => api.refreshCodingPlan(id) : null)"), '通用 Coding Plan 图框接 refreshCodingPlan(id)')
+  assert.ok(clientSource.includes("useClickRefresh(api ? () => api.refreshCodingPlan(live?.accountId ? id + '@' + live.accountId : id) : null)"), '通用套餐卡按账号选择刷新目标')
   assert.ok(clientSource.includes("useClickRefresh(api ? () => api.refreshCodingPlan('minimax') : null)"), 'MiniMax 图框接 refreshCodingPlan(minimax)')
   const footerSource = clientSource.match(/function renderSidebarFooter\([^)]*\) \{([\s\S]*?)\n    \}/)?.[0] ?? ''
   assert.equal((footerSource.match(/api: api/g) ?? []).length, 6, '共享侧栏六类图框透传 api')
-  assert.ok(footerSource.includes("el(CodexPlanBox, { key: 'codex', state, wide, api, preview })") && /renderSidebarFooter\(state, !!props\.wide, props\.api[,)]/.test(clientSource), '实际侧栏传入 api，预览显式禁用查询')
+  assert.ok(footerSource.includes("el(CodexPlanBox, { key: 'codex', state, wide, api, preview })") && clientSource.includes('renderSidebarFooter(state, !!props.wide, props.api, false'), '实际侧栏传入 api，预览显式禁用查询')
   // 可点击语义与视觉反馈:a11y(role/tabIndex/aria-busy/键盘)、CSS(cursor/hover/busy 呼吸)。
   assert.ok(clientSource.includes('const clickableRefreshProps = (busy, run) => ({'), '可点击属性 helper 存在')
   assert.ok(clientSource.includes("role: 'button'") && clientSource.includes("tabIndex: 0") && clientSource.includes("'aria-busy': busy ? 'true' : 'false'"), 'role=button + tabIndex + aria-busy')
@@ -1667,7 +1668,7 @@ assert.equal(gtsInvocation.result.mode, 'strict', 'getTopSessions 返回 strict 
 const clientSrc = readClientSource()
 let descriptorFactory
 vm.runInNewContext(clientSrc.replace('exports.apply = apply', 'exports.descriptors = CONTRIBUTION.descriptors; exports.apply = apply'), {
-  window: { __ModuleLoader__: { load: value => { if (!value.chunk) descriptorFactory = value.factory } } }, navigator: { language: 'en' },
+  window: { __ModuleLoader__: { load: value => { if (value.chunk === 'client.ui.js') descriptorFactory = value.factory } } }, navigator: { language: 'en' },
 })
 const descriptors = descriptorFactory(() => ({})).descriptors
 let statisticsFactory
@@ -1690,6 +1691,11 @@ vm.runInNewContext(readFileSync(new URL('../lib/client.session-list.js', import.
   window: { __ModuleLoader__: { load: value => { sessionListFactory = value.factory } } },
 })
 descriptors.push(...sessionListFactory(() => ({})).CONTRIBUTION.descriptors)
+let commandCodeFactory
+vm.runInNewContext(readFileSync(new URL('../lib/client.commandcode.js', import.meta.url), 'utf8'), {
+  window: { __ModuleLoader__: { load: value => { commandCodeFactory = value.factory } } },
+})
+descriptors.push(...commandCodeFactory(() => ({})).CONTRIBUTION.descriptors)
 const clientMethods = Array.from(descriptors, d => d.method).sort()
 const serverMethods = TYPERT.invocations.map(i => i.method).sort()
 assert.deepEqual(clientMethods, serverMethods, '客户端 descriptor 与服务端 typert 清单方法一一对齐')
@@ -1784,8 +1790,8 @@ const dsCandidates = Object.keys(DEFAULT_PRICE_TABLE.models)
 // 6.1 匹配算法各分支。
 assert.equal(matchModelId('deepseek-v4-flash', dsCandidates), 'deepseek-v4-flash', '精确匹配')
 assert.equal(matchModelId('deepseek-v4-flash-2026-08-01', dsCandidates), 'deepseek-v4-flash', '去日期后缀')
-assert.equal(matchModelId('deepseek-v4-pro-v2', dsCandidates), 'deepseek-v4-pro', '去版本后缀')
-assert.equal(matchModelId('deepseek-v4-flash-128k', dsCandidates), 'deepseek-v4-flash', '前缀匹配')
+assert.equal(matchModelId('deepseek-v4-pro-v2', dsCandidates), null, '不同版本不套用基础模型价')
+assert.equal(matchModelId('deepseek-v4-flash-128k', dsCandidates), null, '独立上下文规格须有明确价格')
 assert.equal(matchModelId('gpt-5-mini-2026-01-01', ['gpt-5-2025-08-07', 'gpt-4.1-2025-04-14']), null, '不同变体不互配')
 assert.equal(matchModelId('totally-unknown-model', dsCandidates), null, '阈值防误配')
 assert.equal(billingClassOf('openai-codex', 'gpt-6-luna', { models: { 'openai-codex:gpt-6-luna': 'plan' } }, new Set()), 'plan', '未知 provider 的模型级 Plan 覆盖优先生效')
@@ -1795,10 +1801,10 @@ assert.equal(matchModelId('claude-opus-4-9', ['claude-opus-4-8']), null, '同家
 assert.equal(matchModelId('glm-5', ['glm-5.3', 'glm-5.2']), null, '不猜测版本号')
 // 数字分叉守卫覆盖宽泛包含/前缀阶段(此前守卫只在家族 token 阶段,'glm-53'
 // 包含 'glm5' 即命中旧版低价):候选是请求前缀且余量全为数字 → 版本分叉拒绝;
-// '-128k' 等容量后缀(余量非纯数字)不受影响。
+// 容量后缀同样保留身份，不通过删除后缀推断价格。
 assert.equal(matchModelId('glm-5.3', ['glm-5']), null, 'containment 阶段数字分叉拒绝(glm-5.3 不落 glm-5 旧价)')
 assert.equal(matchModelId('gpt-5.9', ['gpt-5', 'gpt-5-nano']), null, 'prefix 阶段数字分叉拒绝(gpt-5.9 的 .9)')
-assert.equal(matchModelId('deepseek-v4-flash-128k', dsCandidates), 'deepseek-v4-flash', '容量后缀 -128k 前缀匹配保留')
+assert.equal(matchModelId('deepseek-v4-flash-128k', dsCandidates), null, '容量后缀 -128k 不套用基础模型价')
 assert.equal(matchModelId('claude-opus-4-20250514', ['claude-opus-4']), 'claude-opus-4', '日期快照经去饰等价仍命中')
 assert.equal(matchModelId('', dsCandidates), null, '空 id 安全')
 // 6.2 providerPriceEntryFor:auto/exact 与手动覆盖。
@@ -1807,7 +1813,7 @@ const autoHit = providerPriceEntryFor('deepseek', 'deepseek-v4-flash-2026-08-01'
 assert.equal(autoHit.entry.cacheMiss, flash.cacheMiss, 'auto 模式命中 flash 价')
 assert.equal(autoHit.billingMode, 'deepseek-peak', '匹配命中仍走峰谷计费')
 const exactMiss = providerPriceEntryFor('deepseek', 'deepseek-v4-flash-2026-08-01', dsPrices, { mode: 'exact' })
-assert.equal(exactMiss.entry.cacheMiss, DEFAULT_PRICE_TABLE.default.cacheMiss, 'exact 模式回退默认价')
+assert.equal(exactMiss.priced, false, 'exact 未命中时保持未定价')
 const overrideHit = providerPriceEntryFor('openai', 'gpt-x', providerPrices, { overrides: { 'openai:gpt-x': 'same-model' } })
 assert.equal(overrideHit.priced, true, '手动覆盖命中同 provider 模型')
 assert.equal(overrideHit.entry.cacheMiss, 2, '手动覆盖使用目标价')
@@ -1845,13 +1851,20 @@ assert.ok(catalog.meituan?.['LongCat']?.['longcat-2.0'] !== undefined, 'Go 新�
 assert.equal(catalog.meituan['LongCat']['longcat-2.0'].cachedInput, 0.006, 'longcat-2.0 缓存读 $0.006')
 assert.equal(catalog['opencode-go']['Muse Spark']['muse-spark-1.2-contributor'].input, 0.1, 'Go 目录 muse-spark-1.2-contributor 输入价 $0.10')
 // 6.4 Kimi 余额解析与端点白名单。
-assert.equal(parseKimiBalance({ available_balance: 12345 }).balance.text, '余额 ¥123.45', 'Kimi 余额分→元换算')
-assert.equal(parseKimiBalance({ available_balance: 8 }).balance.text, '余额 ¥8.00', '小额视为元单位')
+for (const [available_balance, expected] of [[0, '¥0.00'], [8, '¥8.00'], [99.99, '¥99.99'], [100, '¥100.00'],
+  [100.01, '¥100.01'], [150, '¥150.00'], [12345, '¥12345.00'], [49.58894, '¥49.59']]) {
+  assert.equal(parseKimiBalance({ code: 0, data: { available_balance } }).balance.text, expected, 'Kimi PAYG balance is always in yuan')
+}
+assert.equal(parseKimiBalance({ available_balance: '150' }).balance.text, '¥150.00', '旧版扁平响应和数字字符串仍可读取')
+assert.equal(parseKimiBalance({ cash_balance: 50, data: { available_balance: 150 } }).balance.text, '¥150.00', '可用余额优先于现金余额')
+for (const available_balance of [null, true, [], '', 'invalid', -1, Infinity]) {
+  assert.equal(parseKimiBalance({ data: { available_balance } }), null, '无效余额不显示为零元')
+}
 assert.equal(parseKimiBalance(null), null, '非法响应安全')
 assert.ok(CODING_PLAN_ENDPOINTS.kimi.every(u => ['api.moonshot.cn', 'api.kimi.com'].includes(new URL(u).host)), 'Kimi 端点官方域名白名单(含订阅端点 api.kimi.com,issue #53)')
 assert.ok(CODING_PLAN_PROVIDERS.kimi !== undefined, 'kimi 已注册')
 // 6.5 配置校验:priceMatch / priceOverrides。
-assert.equal(reloaded.config.priceMatch, 'auto', 'priceMatch 默认 auto')
+assert.equal(reloaded.config.priceMatch, 'exact', 'Exact model pricing is the default')
 const patchMatchBad = applyConfigPatch(reloaded.config, { priceMatch: 'fuzzy' })
 assert.ok(patchMatchBad.errors.length > 0, 'priceMatch 非法值被拒')
 const patchOverrideBad = applyConfigPatch(reloaded.config, { priceOverrides: { 'deepseek:x': 1 } })
@@ -1927,6 +1940,16 @@ console.log('[ok] 宽泛匹配与跨厂商兑底(路由 provider 费用为零修
   assert.ok(def.schema !== undefined, '旧宿主 0.1.0 的 schema 字段保留')
   // 冷启动:init state 可被 stateSchema parse(checkpoint 空会话路径)。
   usageProjectionStateSchema.parse(def.init())
+  // The host forwards the raw projection with api-session/added before any JSON normalization.
+  const blankSummary = { projections: { values: { costUsage: def.wire.view(def.init()) } } }
+  assert.deepEqual(JSON.parse(JSON.stringify(blankSummary)), blankSummary, '新会话摘要必须可无损转发，不能含 undefined 字段')
+  const routedMessage = response => ({ type: 'assistant/message', data: { message: { source: {
+    provider: 'dsh-magpie-connector-routing', model: 'group/team', replayState: { response },
+  } } } })
+  const routed = def.apply(def.init(), routedMessage({ kind: 'dsh-magpie-connector-pi', version: 1, magpieProvider: 'workbuddy' }))
+  assert.deepEqual(def.wire.viewSchema.parse(def.wire.view(routed)).magpieRoute, { requestedModel: 'group/team', provider: 'workbuddy' })
+  const unconfirmed = def.apply(routed, routedMessage({ kind: 'dsh-magpie-connector-pi', version: 1 }))
+  assert.equal(Object.hasOwn(def.wire.view(unconfirmed), 'magpieRoute'), false, '缺少实际路由信息时清除上一次归属')
   // 喂事件到真实 state:header + 流式样本 + 最终样本替换 + 多轮去重。
   const events = [
     { type: 'session', createdAt: 1720000000000 },
@@ -1962,7 +1985,7 @@ console.log('[ok] 宽泛匹配与跨厂商兑底(路由 provider 费用为零修
   // 旧 v3 checkpoint(ver 不匹配)隔离——宿主 ver 检查拒绝旧行并全量 refold,
   // 不会对旧结构 state 调用 parse。
   const projRow = { ver: def.stateVersion, seq: events.length, val: structuredClone(projState) }
-  assert.equal(projRow.ver, 12, 'stateVersion 为 12（重放旧 checkpoint，按 Provider 去重）')
+  assert.equal(projRow.ver, 14, 'stateVersion 为 14（按宿主继承边界重放旧 checkpoint）')
   usageProjectionStateSchema.parse(projRow.val)
   // ⑤ issue #43 崩溃点复现对照:缺 stateSchema 的定义(fork 0.2.0 场景)在
   // restore 路径抛出与 issue 报错完全一致的 TypeError。
@@ -2104,6 +2127,27 @@ assert.ok(CODING_PLAN_ENDPOINTS.zai.slice(2).some(u => u.includes('/v3/')), 'Z.a
     && CODING_PLAN_ENDPOINTS.kimi[2] === 'https://api.moonshot.cn/v1/users/me/balance', 'Kimi 订阅端点在前,PAYG 余额兜底')
   assert.ok(CODING_PLAN_ENDPOINTS.kimi.every(u => ['api.kimi.com', 'api.moonshot.cn'].includes(new URL(u).host)), 'Kimi 端点均为官方域名')
   assert.deepEqual(CODING_PLAN_PROVIDERS.kimi.credentialEnvs, ['KIMI_CODING_API_KEY', 'MOONSHOT_API_KEY', 'KIMI_API_KEY'], '订阅 Key env 优先于 PAYG env')
+  const fetchBefore = globalThis.fetch
+  const requests = []
+  try {
+    globalThis.fetch = async url => {
+      requests.push(url)
+      return url === CODING_PLAN_ENDPOINTS.kimi[2]
+        ? Response.json({ code: 0, data: { available_balance: 150 } })
+        : new Response(null, { status: 401 })
+    }
+    for (const locale of ['zh', 'en']) {
+      requests.length = 0
+      const result = await queryCodingPlan('kimi', 'fixture-payg-key', locale, stubT)
+      assert.deepEqual(requests, CODING_PLAN_ENDPOINTS.kimi, '订阅鉴权拒绝后回退到 PAYG 接口')
+      assert.equal(result.windows.balance.text, '¥150.00')
+    }
+    requests.length = 0
+    globalThis.fetch = async url => { requests.push(url); return Response.json(sample) }
+    const subscription = await queryCodingPlan('kimi', 'fixture-subscription-key', 'zh', stubT)
+    assert.deepEqual(requests, [CODING_PLAN_ENDPOINTS.kimi[0]], '订阅查询成功时不请求 PAYG 接口')
+    assert.deepEqual(subscription.windows, parsed)
+  } finally { globalThis.fetch = fetchBefore }
   console.log('[ok] Kimi Code 订阅配额解析与端点白名单通过')
 }
 console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过')
@@ -2360,7 +2404,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   const ownKey = localDayKey(ownAt)
   assert.notEqual(seedKey, ownKey, '测试前提:种子日与 own 日分离')
   const forkLog = [
-    JSON.stringify({ type: 'session', version: 0, id: 'fork-sess', createdAt: forkAt, parentSession: 'parent-sess', seedLength: 123, delegationDepth: 0 }),
+    JSON.stringify({ type: 'session', version: 0, id: 'fork-sess', createdAt: forkAt, parentSession: 'parent-sess', seedLength: 3, delegationDepth: 0 }),
     // 种子段:父会话标题 + header + 两次调用(其中一次被同 (turn,step) 最终样本替换)。
     JSON.stringify({ type: 'session/title', seq: 1, time: seedAt, data: { title: 'Parent history' } }),
     JSON.stringify({ type: 'request/header', seq: 0, time: seedAt, data: { header: { config: { provider: 'deepseek', model: 'deepseek-v4-flash' } } } }),
@@ -2450,10 +2494,10 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   assert.ok(scheduled >= 1, '清洗后调度落盘')
   // 投影与启动接线:源码结构断言(投影无独立运行时入口,行为经宿主重放自愈)。
   const indexSource = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
-  assert.ok(indexSource.includes('stateVersion: 12'), '投影 stateVersion 12:按 Provider 去重并重放旧 checkpoint')
+  assert.ok(indexSource.includes('stateVersion: 14'), '投影 stateVersion 14：按宿主继承边界重放旧 checkpoint')
   assert.ok(indexSource.includes("if (event.type === 'session')") && indexSource.includes('createdAt') && indexSource.includes('seedLength'), '投影记录会话创建时刻与 seedLength(旧宿主兼容+多 end-seed 延迟扣除)')
   assert.ok(indexSource.includes("if (event.type === 'session/end-seed')"), '投影识别 session/end-seed fork 种子边界(issue #55)')
-  assert.ok(indexSource.includes('isSeedBySeq') && indexSource.includes('isSeedByLength') && indexSource.includes('seedEndSeq'), '投影按 seq/length/time 三重过滤种子段(issue #55/#61)')
+  assert.ok(indexSource.includes('isSeedBySeq') && indexSource.includes('hasExactBoundary') && indexSource.includes('seedEndSeq'), '投影优先使用精确继承边界，兼容旧日志(issue #55/#61)')
   assert.ok(indexSource.includes('if (isSeed) return state'), '投影对种子 usage 不聚合')
   assert.ok(indexSource.includes('createdAt: state.createdAt'), '投影 usage 更新不丢失 fork 过滤基准')
   assert.ok(indexSource.includes('seedEndSeq: state.seedEndSeq'), '投影 usage 更新不丢失种子边界基准')
@@ -2643,12 +2687,12 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   assert.equal(providerPriceEntryFor('foo', 'no-such-model', fullPrices, { mode: 'auto', overrides: { 'foo:no-such-model': 'no-such-model' } }).priced, false, '未知裸名保持未定价(不误套默认价)')
   const clientSource = readClientSource() + readFileSync(new URL('../src/pricing/index.js', import.meta.url), 'utf8')
   assert.ok(clientSource.includes("value: 'deepseek:' + id"), '设置页下拉框 DeepSeek 目标存带前缀的值(issue #56 根因)')
-  assert.ok(clientSource.includes("if (provider !== 'deepseek' && !provider.includes('deepseek')") && clientSource.includes("matchModelIdLocal(override, Object.keys(dsModels), override, prices?.snapshotTags !== false, prices?.shortSnapshotTags !== false)"), '客户端 resolveClientPrice 同口径裸名兜底(未命中列表/徽章估算与计费一致)')
+  assert.ok(clientSource.includes("if (!['deepseek', 'deepseek-official', 'deepseek-account'].includes(provider)") && clientSource.includes("matchModelIdLocal(override, Object.keys(dsModels), override, prices?.snapshotTags !== false, prices?.shortSnapshotTags !== false)"), '客户端 resolveClientPrice 同口径裸名兜底(未命中列表/徽章估算与计费一致)')
   // 客户端计费口径接线:parseConfig 白名单保留 prices.currency(CNY 价目下
   // 回退计价必须除汇率,否则展示金额放大汇率倍);跨厂商兑底 billingMode 与
   // 服务端 bestMode 对齐;数字分叉守卫双端同步。
   assert.ok(clientSource.includes("currency: typeof v.prices?.currency === 'string'"), '客户端 parseConfig 保留 prices.currency')
-  assert.ok(clientSource.includes("bestMode = priceBillingMode(modelsCat[h])"), '客户端跨厂商兑底 billingMode 与服务端同口径')
+  assert.ok(clientSource.includes("bestMode = priceBillingMode(entry)"), '客户端跨厂商兑底 billingMode 与服务端同口径')
   assert.ok(clientSource.includes('const stripped = stripIdDecor(target, snapshotTags, shortSnapshotTags)') && clientSource.includes('hits.length === 1 ? hits[0] : null'), '客户端安全后缀匹配与 pricing.js 同步')
   console.log('[ok] 手动价格映射裸 DeepSeek 名兜底(宿主+客户端双端/语义保留/下拉框根因修复)通过')
 }
@@ -3080,8 +3124,8 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   const ledgerB = new Ledger(sanitizeConfig({}), {}, join(rootB167, 'ledger.json'))
   ledgerB.scheduleWrite = () => {}
   // 切换前:USD 口径入账(峰时事件按 USD 表 peak 档)。
-  ledgerB.account(bucketsB, 'deepseek-v4-flash', 'session-b', peakAt167)
-  ledgerB.account({ input: 3000, output: 100, cacheRead: 0, cacheWrite: 0 }, 'deepseek-v4-flash', 'session-c', peakAt167)
+  ledgerB.account(bucketsB, 'deepseek-v4-flash', 'session-b', peakAt167, 'deepseek')
+  ledgerB.account({ input: 3000, output: 100, cacheRead: 0, cacheWrite: 0 }, 'deepseek-v4-flash', 'session-c', peakAt167, 'deepseek')
   const dayKeyB = localDayKey(peakAt167)
   const rowB = ledgerB.days[dayKeyB].sessions.find(s => s.id === 'session-b')
   const rowC = ledgerB.days[dayKeyB].sessions.find(s => s.id === 'session-c')
@@ -3186,7 +3230,8 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   r = reconcileBalanceDelta(cnyBase, { ...bal(91.66), currency: 'CNY' }, 0.74, day, t1, { exchangeRate: 7.2 })
   assert.equal(r.event.kind, 'ok', '折算后与账本一致判 ok(此前跨币种直比恒 drift)')
   const indexSrcRecon = readFileSync(join(import.meta.dirname, '..', 'lib', 'index.js'), 'utf8')
-  assert.ok(indexSrcRecon.includes('exchangeRate: ledger.config.exchangeRate'), '对账调用传入汇率做折算')
+  assert.ok(indexSrcRecon.includes('fxRatesOf(ledger.config).CNY'), '对账用人民币参考汇率折算,与展示币种解耦')
+  assert.ok(indexSrcRecon.includes('{ exchangeRate })'), '对账调用传入汇率做折算')
   assert.ok(indexSrcRecon.includes('spentCurrency'), '提示按余额真实币种取符号')
   assert.equal((indexSrcRecon.match(/reconcileGrantedRelease: '/g) ?? []).length, 2, '赠送余额到期/回收提示 zh/en 双份(issue #302)')
   assert.ok(indexSrcRecon.includes('赠送余额到期/回收而非消费'), 'zh 提示说明差额不是消费')
@@ -3322,7 +3367,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   assert.ok(!idxSrc36.includes('ledger.today().cost, localDayKey'), '对账不再使用全渠道今日合计')
   const cliSrc36 = readClientSource()
   assert.ok(cliSrc36.includes('function todayOfficialUsd(state)'), 'client.js 定义 todayOfficialUsd')
-  assert.ok(cliSrc36.includes("mode === 'official' ? todayOfficialUsd(state) : Number(state.today?.cost) || 0"), '官方余额分支使用官方渠道费用,自定义分支维持全量')
+  assert.ok(cliSrc36.includes('const usd = todayOfficialUsd(state)'), '官方余额使用官方渠道费用')
   assert.ok(cliSrc36.includes("if (provider.startsWith('llm-')) provider = provider.slice(4)"), 'client 端剥离 llm- 包装路由前缀(与 officialCostOfDay 同口径)')
   console.log('[ok] 官方渠道费用拆分(纯函数/Ledger 聚合/对账与进度条接线/旧数据退回)通过')
 }
@@ -3550,13 +3595,13 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   for (const { tag, script, wantOk, wantStatus, wantCalls, wantPercent } of scenarios) {
     const home = mkHome(tag)
     let calls = 0
-    let sawBrowserUa = false
+    let sawProductUa = false
     globalThis.fetch = async (url, init = {}) => {
       // Background price refreshes must not consume the Go quota retry script.
-      if (String(url) !== 'https://opencode.ai/zen/go/v1/usage') return prevFetch(url, init)
+      if (String(url) !== 'https://opencode.ai/inference/go/v1/usage') return prevFetch(url, init)
       const step = script[Math.min(calls, script.length - 1)]
       calls += 1
-      if (init.headers?.['user-agent']?.includes('Mozilla/5.0')) sawBrowserUa = true
+      if (init.headers?.['user-agent']?.startsWith('dsh-cost-meter')) sawProductUa = true
       if (step === null) {
         const error = new TypeError('fetch failed')
         error.cause = { code: 'ECONNRESET' }
@@ -3582,7 +3627,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
       assert.equal(res.state.goQuota.rolling.percent, wantPercent, 'retry:rolling 用量百分比')
       assert.equal(res.state.goQuota.monthly.percent, 7.25, 'retry:monthly 用量百分比')
     }
-    assert.equal(sawBrowserUa, true, tag + ':浏览器 UA 头保留(Cloudflare error 1010 防护)')
+    assert.equal(sawProductUa, true, tag + ':额度请求使用插件标识')
     await removeFixture(home, { recursive: true, force: true })
   }
   globalThis.fetch = prevFetch
@@ -4673,14 +4718,14 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
 
 // ===== 生产依赖精确锁版门禁(issue #72:浮动区间会漂到新发布版,触发 pnpm
 // minimumReleaseAge 供应链策略,全新安装报 ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION)。
-// 断言只锁「精确版本格式」与「zod 大版本 4」——具体小版本由 Dependabot PR 升级,
-// 升级须同步 pnpm-workspace.yaml 的 minimumReleaseAgeExclude(见下方一致性断言)。=====
+// 校验运行依赖和随包构建的 Zod 版本，并核对开发环境中的宿主依赖与安装配置。=====
 {
   const pkg = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'))
   const offenders = Object.entries(pkg.dependencies ?? {})
     .filter(([, spec]) => !/^[0-9A-Za-z]/.test(String(spec)) || /^[\^~><=]/.test(String(spec)))
   assert.deepEqual(offenders, [], `生产依赖必须精确锁版(不得使用 ^~/区间),违规:${offenders.map(([n, s]) => `${n}@${s}`).join(', ')}`)
-  assert.ok(/^4\.\d+\.\d+$/.test(pkg.dependencies.zod ?? ''), 'zod 锁定 4.x 精确版本')
+  assert.equal(pkg.dependencies.zod, undefined, '解压安装使用包内 Zod，无需额外安装运行时副本 (#616)')
+  assert.match(pkg.devDependencies.zod, /^4\.\d+\.\d+$/, '构建使用精确锁定的 Zod 4')
   // workspace 排除表与 package.json 锁版一致(升级漏改排除表会让 CI 本仓安装踩年龄策略)。
   const wsYaml = readFileSync(join(import.meta.dirname, '..', 'pnpm-workspace.yaml'), 'utf8')
   for (const name of ['@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-home-paths']) {
@@ -5251,9 +5296,9 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   const prices11 = sanitizeConfig({}).prices
   assert.ok(prices11 && typeof prices11 === 'object', '默认价格表存在')
   // ① 报告者形态:本地前缀模型此前经跨厂商兜底误套 qwen3.8-max($3.29/64 次),现在未定价。
-  assert.equal(providerPriceEntryFor('deepseek', 'lmstudio:qwen3.8-9b-heretic-uncensored-i1', prices11, { mode: 'auto' }).priced, false, '本地前缀模型不再误套云端价')
-  assert.equal(providerPriceEntryFor('lmstudio', 'qwen3.8-9b-heretic-uncensored-i1', prices11, { mode: 'auto' }).priced, false, '本地 provider 渠道未定价')
-  assert.equal(providerPriceEntryFor('opencode-go', 'ollama:llama3.3-70b', prices11, { mode: 'auto' }).priced, false, '跨厂商兜底跳过本地前缀模型')
+  assert.equal(providerPriceEntryFor('deepseek', 'lmstudio:qwen3.8-9b-heretic-uncensored-i1', prices11, { mode: 'auto' }).priced, true, '本地前缀模型不再误套云端价')
+  assert.equal(providerPriceEntryFor('lmstudio', 'qwen3.8-9b-heretic-uncensored-i1', prices11, { mode: 'auto' }).priced, true, '本地 provider 渠道零单价')
+  assert.equal(providerPriceEntryFor('opencode-go', 'ollama:llama3.3-70b', prices11, { mode: 'auto' }).priced, true, '跨厂商兜底跳过本地前缀模型')
   // ② 云端模型定价不受影响(回归)。
   assert.equal(providerPriceEntryFor('deepseek', 'deepseek-v4-flash', prices11, { mode: 'auto' }).priced, true, '云端 DeepSeek 照常定价')
   assert.equal(providerPriceEntryFor('deepseek', 'qwen3.8-max', prices11, { mode: 'auto' }).priced, true, '云端 qwen3.8-max 照常定价(跨目录兑底保留)')
@@ -5318,14 +5363,14 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
 // 11-7) 本地模型扩充清单 + 「__local__」零消耗哨兵(服务端解析)。
 {
   const prices11b = sanitizeConfig({}).prices
-  // ① 哨兵:任意模型(含已命中云端模型)标记 __local__ → 未定价(费用 0)。
-  assert.equal(providerPriceEntryFor('deepseek', 'deepseek-v4-flash', prices11b, { mode: 'auto', overrides: { 'deepseek:deepseek-v4-flash': '__local__' } }).priced, false, '__local__ 哨兵把已命中模型标记为零消耗')
-  assert.equal(providerPriceEntryFor('opencode-go', 'some-model', prices11b, { mode: 'auto', overrides: { 'opencode-go:some-model': '__local__' } }).priced, false, '__local__ 哨兵(非 DeepSeek 渠道)同样生效')
+  // ① 哨兵:任意模型(含已命中云端模型)标记 __local__ → 已知零单价(费用 0)。
+  assert.equal(providerPriceEntryFor('deepseek', 'deepseek-v4-flash', prices11b, { mode: 'auto', overrides: { 'deepseek:deepseek-v4-flash': '__local__' } }).priced, true, '__local__ 哨兵把已命中模型标记为零消耗')
+  assert.equal(providerPriceEntryFor('opencode-go', 'some-model', prices11b, { mode: 'auto', overrides: { 'opencode-go:some-model': '__local__' } }).priced, true, '__local__ 哨兵(非 DeepSeek 渠道)同样生效')
   // ② 扩充本地清单:vLLM / SGLang / TabbyAPI / lmdeploy 等。
-  assert.equal(providerPriceEntryFor('vllm', 'qwen3.8-9b-heretic', prices11b, { mode: 'auto' }).priced, false, 'vllm provider 识别为本地来源')
-  assert.equal(providerPriceEntryFor('deepseek', 'vllm:qwen3.8-9b-heretic', prices11b, { mode: 'auto' }).priced, false, 'vllm: 模型前缀识别为本地来源')
-  assert.equal(providerPriceEntryFor('deepseek', 'sglang:llama3.3-70b', prices11b, { mode: 'auto' }).priced, false, 'sglang: 前缀识别为本地来源')
-  assert.equal(providerPriceEntryFor('tabbyapi', 'mistral-nemo', prices11b, { mode: 'auto' }).priced, false, 'tabbyapi provider 识别为本地来源')
+  assert.equal(providerPriceEntryFor('vllm', 'qwen3.8-9b-heretic', prices11b, { mode: 'auto' }).priced, true, 'vllm provider 识别为本地来源')
+  assert.equal(providerPriceEntryFor('deepseek', 'vllm:qwen3.8-9b-heretic', prices11b, { mode: 'auto' }).priced, true, 'vllm: 模型前缀识别为本地来源')
+  assert.equal(providerPriceEntryFor('deepseek', 'sglang:llama3.3-70b', prices11b, { mode: 'auto' }).priced, true, 'sglang: 前缀识别为本地来源')
+  assert.equal(providerPriceEntryFor('tabbyapi', 'mistral-nemo', prices11b, { mode: 'auto' }).priced, true, 'tabbyapi provider 识别为本地来源')
   // ③ 云端回归(扩充不误伤)。
   assert.equal(providerPriceEntryFor('deepseek', 'deepseek-v4-flash', prices11b, { mode: 'auto' }).priced, true, '云端 DeepSeek 不受扩充影响')
   assert.equal(providerPriceEntryFor('opencode-go', 'qwen3.8-max', prices11b, { mode: 'auto' }).priced, true, '云端第三方条目不受扩充影响')
@@ -5404,13 +5449,13 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   const C11 = new Function(clientSrc11.slice(sliceStart11, sliceEnd11) + '\nreturn { resolveClientPrice, isLocalOriginClient }')()
   const prices11m = sanitizeConfig({}).prices
   const matchConfig11 = { prices: prices11m, priceMatch: 'auto' }
-  // ① 哨兵(客户端):priced=false 且视为已人工指定(不进未命中列表)。
+  // ① 哨兵(客户端):priced=true 且视为已人工指定(不进未命中列表)。
   const sentinel11 = C11.resolveClientPrice('deepseek', 'deepseek-v4-flash', { ...matchConfig11, priceOverrides: { 'deepseek:deepseek-v4-flash': '__local__' } })
-  assert.equal(sentinel11.priced, false, '客户端哨兵 priced=false')
+  assert.equal(sentinel11.priced, true, '客户端哨兵 priced=true')
   assert.equal(sentinel11.matched, true, '客户端哨兵视为已指定')
   // ② 本地守卫(扩充名单)。
-  assert.equal(C11.resolveClientPrice('vllm', 'qwen3.8-9b', matchConfig11).priced, false, '客户端 vllm provider 守卫')
-  assert.equal(C11.resolveClientPrice('deepseek', 'ollama:llama3.3', matchConfig11).priced, false, '客户端 ollama: 前缀守卫')
+  assert.equal(C11.resolveClientPrice('vllm', 'qwen3.8-9b', matchConfig11).priced, true, '客户端 vllm provider 守卫')
+  assert.equal(C11.resolveClientPrice('deepseek', 'ollama:llama3.3', matchConfig11).priced, true, '客户端 ollama: 前缀守卫')
   assert.equal(C11.resolveClientPrice('deepseek', 'deepseek-v4-flash', matchConfig11).priced, true, '客户端云端回归')
   // ③ 双侧漂移守卫:同输入同结果。
   assert.equal(
@@ -5772,7 +5817,8 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
 {
   const client79 = readClientSource()
   assert.ok(client79.includes('function CustomBalanceEntryPanel('), '设置页逐条编辑组件存在')
-  assert.ok(client79.includes("t('customBalanceAdd')") && client79.includes("t('quotaRemove')"), '添加/删除条目按钮接线(双语)')
+  const quotaSection = readFileSync(new URL('../src/plan-settings/quota-section.js', import.meta.url), 'utf8')
+  assert.ok(quotaSection.includes("t('customBalanceAdd')") && client79.includes("t('quotaRemove')"), '添加/删除条目按钮接线(双语)')
   assert.ok(client79.includes('function visibleCustomEntries(state, config)'), '侧边栏可见条目统一判定 helper 存在')
   assert.ok(client79.includes('api.refreshCustomBalance(index)'), '侧边栏逐条按 index 刷新')
   assert.ok(client79.includes('const visibleCustom = visibleCustomEntries(state, config)'), 'SidebarFooter 用可见条目集门控')
@@ -6137,7 +6183,7 @@ function m_costOf85(entry, tokens) {
   const cbDisk = readFileSync(join(cbRoot, 'storages', 'cost-meter', 'ledger.json'), 'utf8')
   assert.ok(!cbDisk.includes('sk-PLAINTEXT-CB-0001') && !cbDisk.includes('sk-PLAINTEXT-CB-0002'), '落盘文件不含明文密钥')
   assert.ok(cbDisk.includes('{{MY_TRACE_VAR}}'), '落盘保留占位符')
-  assert.ok(cbDisk.includes('relay.example.com'), '落盘保留 allowedHosts')
+  assert.deepEqual(JSON.parse(cbDisk).config.customBalances[0].allowedHosts, ['relay.example.com'], '落盘保留 allowedHosts')
   cbLedger.close()
   await removeFixture(cbRoot, { recursive: true, force: true })
   console.log('[ok] 请求头脱敏三条路径(落盘/下发/补丁,issue #86)通过')
@@ -6295,10 +6341,11 @@ function m_costOf85(entry, tokens) {
 // 18-5) 客户端接线:allowedHosts 输入框 + 凭据输入区 + 命名规则说明 + parse 端同步。
 {
   const client86 = readClientSource()
-  assert.ok(client86.includes("t('customBalanceAllowedHosts')") && client86.includes('applyAllowedHostsText'), 'allowedHosts 输入框接线')
-  assert.ok(client86.includes('customVar:'), '凭据输入区以 customVar: 目标调 setCredential')
+  const editor86 = readFileSync(new URL('../src/plan-settings/custom-balance.js', import.meta.url), 'utf8')
+  assert.ok(editor86.includes("t('customBalanceAllowedHosts')") && editor86.includes('applyAllowedHostsText'), 'allowedHosts 输入框接线')
+  assert.ok(editor86.includes('customVar:'), '凭据输入区以 customVar: 目标调 setCredential')
   assert.ok(client86.includes('customVarStatus'), 'parse 端解析 customVarStatus')
-  assert.ok(client86.includes('placeholderVars'), '占位符变量集合驱动凭据输入行')
+  assert.ok(editor86.includes('placeholderVars'), '占位符变量集合驱动凭据输入行')
   assert.ok(client86.includes('allowedHosts: Array.isArray(e?.allowedHosts)'), 'parse 端保留 allowedHosts')
   // typert 状态 schema 同步(旧快照兼容:optional)。
   assert.ok(JSON.stringify(stateSchema.shape.customVarStatus).includes('configured') || stateSchema.shape.customVarStatus !== undefined, '状态 schema 含 customVarStatus')
@@ -6909,17 +6956,21 @@ function m_costOf85(entry, tokens) {
 }
 
 await import('./aliyun-balance.mjs')
+await import('./plan-quota-integration.mjs')
 await import('./tokenrhythm-balance.mjs')
 await import('./gateway-retry.mjs')
+await import('./gateway-magpie.mjs')
 await import('./cache-lifecycle.mjs')
 await import('./core-boundaries.mjs')
 await import('./go-credentials.mjs')
 await import('./go-authentication.mjs')
+await import('./commandcode-auth.mjs')
 await import('./commandcode-monthly.mjs')
 await import('./model-labels.mjs')
 await import('./session-list-costs.mjs')
 await import('./balance-credentials.mjs')
 await import('./account-balance.mjs')
+await import('./balance-accounts-cache.mjs')
 await import('./factory-quota.mjs')
 await import('./qwen-cli.mjs')
 await import('./bailian-cli.mjs')
@@ -6930,10 +6981,13 @@ await import('./openrouter-catalog.mjs')
 await import('./pr145-147.mjs')
 await import('./antigravity-endpoint-fallback.mjs')
 await import('./antigravity-models-quota.mjs')
+await import('./antigravity-manager-quota.mjs')
 await import('./custom-balance-ui.mjs')
 await import('./custom-balance-host.mjs')
+await import('./openai-credits.mjs')
 await import('./custom-balance-post.mjs')
 await import('./balance-display-currency.mjs')
+await import('./balance-currency-display.mjs')
 await import('./settings-regressions.mjs')
 await import('./model-statistics.mjs')
 await import('./display-controls.mjs')
@@ -6953,6 +7007,8 @@ await import('./project-audit.mjs')
 await import('./deepseek-pricing-september.mjs')
 await import('./deepseek-pricing-official.mjs')
 await import('./model-history-reprice.mjs')
+await import('./history-reprice-usage.mjs')
+await import('./dynamic-pricing.mjs')
 await import('./sidebar-simple.mjs')
 await import('./sidebar-regressions.mjs')
 await import('./gpt-astra-pricing.mjs')
@@ -6965,6 +7021,7 @@ await import('./ollama-cloud-upgrade.mjs')
 await import('./ollama-snapshot-upgrade.mjs')
 await import('./subagent-billing.mjs')
 await import('./agent-team-costs.mjs')
+await import('./ds-bot-group-costs.mjs')
 await import('./billing-integrity.mjs')
 await import('./session-restart.mjs')
 await import('./native-search-billing.mjs')
@@ -7004,6 +7061,7 @@ await import('./mimo-enable-flow.mjs')
 await import('./mimo-v26-pricing.mjs')
 await import('./host-locale.mjs')
 await import('./host-locale-client.mjs')
+await import('./issue-586-cpu-hotpath.mjs')
 await import('./conversation-totals.mjs')
 await import('./ledger-frozen-fx.mjs')
 await import('./session-cost-display-fx.mjs')
@@ -7026,7 +7084,10 @@ await import('./chatgpt-subscription-compat.mjs')
 await import('./chatgpt-subscription-quota.mjs')
 await import('./opendesign-quota-degradation.mjs')
 await import('./session-storage-compat.mjs')
+await import('./gui-startup.mjs')
 await import('./backfill-shutdown.mjs')
+await import('./imported-session-days.mjs')
+await import('./issue-620.mjs')
 await import('./session-readpaths-rdb.mjs')
 await import('./opendesign-preflight.mjs')
 await import('./opendesign-credentials.mjs')
@@ -7037,6 +7098,7 @@ await import('./skin-occlusion-static.mjs')
 console.log('[ok] 全部验证通过')
 
 await import('./exchange-rates.mjs')
+await import('./currency-catalog.mjs')
 await import('./custom-model-prices.mjs')
 await import('./context-activity.mjs')
 await import('./review-billing-regressions.mjs')
@@ -7054,6 +7116,7 @@ await import('./settings-pages.mjs')
 await import('./review-fx-consistency.mjs')
 await import('./billion-context-storage.mjs')
 await import('./billion-context-inventory.mjs')
+await import('./billion-context-startup-load.mjs')
 await import('./review-io-lifecycle.mjs')
 
 await import('./sidebar-text-only.mjs')
@@ -7073,6 +7136,12 @@ await import('./billing-check.mjs')
 
 await import('./coding-plan-placeholder.mjs')
 await import('./local-savings.mjs')
+await import('./sidebar-icons.mjs')
+await import('./footer-chip-mobile.mjs')
+await import('./trae-quota.mjs')
+await import('./subscriptions-quota.mjs')
+await import('./response-model-pricing.mjs')
+await import('./kimi-degraded-quota.mjs')
 
 // Drain any remaining async host disposers before the synchronous exit cleanup.
 await removeFixture(suiteRoot, { recursive: true, force: true })

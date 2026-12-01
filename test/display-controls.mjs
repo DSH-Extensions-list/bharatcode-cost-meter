@@ -17,6 +17,10 @@ assert.deepEqual(codexKeys({ displayPreviewCodex: { status: 'ok', windows: { fiv
 let config = sanitizeConfig({ codingPlans: { minimax: { enabled: false, display: 'both', baseUrl: 'https://www.minimax.cn' }, kimi: { enabled: false, display: 'settings' } } })
 let writes = 0, selectedPlan = 'minimax', navigated = null
 const initial = JSON.stringify(config.codingPlans.kimi)
+// 展示币种的真实目录与切换映射由 currency-catalog.mjs 覆盖;这里只验证选择器把
+// 目录选项渲染出来,并把切换补丁交给统一的保存路径(小数位不随切换变化)。
+const currencyChoices = [['CNY', '人民币 · CNY'], ['USD', 'US Dollar · USD'], ['GBP', '英镑 · GBP']]
+const currencyPatch = (code, base) => code === 'GBP' ? { currency: 'GBP', symbol: '£', exchangeRate: base?.fxRates?.GBP ?? 0.75605 } : null
 const set = patch => {
   writes++
   const result = applyConfigPatch(config, JSON.parse(JSON.stringify(patch)))
@@ -29,7 +33,7 @@ const inspect = selected => Inspector({ props: {
   planOptions: [['minimax','MiniMax'],['kimi','Kimi']], state: {},
 }, config, selected, selectedPlan, selectPlan: value => { selectedPlan = value }, openQuota: () => { navigated = selectedPlan },
   set, select() {}, labels: {}, registry: { plan: { on: true, patch: { codingPlans: { ...config.codingPlans, [selectedPlan]: { ...config.codingPlans[selectedPlan], display: 'settings' } } } } },
-  text: (_, en) => en, region: 'sidebar', examples: true })
+  text: (_, en) => en, region: 'sidebar', examples: true, currencyChoices, currencyPatch })
 const control = (tree, label) => nodes(tree).find(node => node.props['aria-label'] === label)
 for (const checked of [false, true]) {
   control(inspect('strip-plans'), 'Show plan balance').props.onChange({ target: { checked } })
@@ -39,8 +43,19 @@ config.balance.showProgressBar = true
 const balanceControls = nodes(inspect('balance')).find(node => node.props['data-inspector'] === 'balance').children
 const capIndex = balanceControls.findIndex(node => nodes(node).some(child => child.props['aria-label'] === 'balanceBudgetCapLabel'))
 assert.ok(capIndex >= 0)
-assert.ok(nodes(balanceControls[capIndex + 1]).some(node => node.props['aria-label'] === 'refreshIntervalLabel'), 'balance numeric fields share a compact grid row, without a full-width direction field between them')
+assert.ok(nodes(balanceControls[capIndex + 1]).some(node => node.props['aria-label'] === 'refreshIntervalLabel'), 'balance numeric fields stay adjacent')
+assert.ok(nodes(inspect('balance')).some(node => node.children.includes('balanceNoCap')))
+control(inspect('balance'), 'balanceBudgetCapLabel').props.onChange(250)
+assert.equal(nodes(inspect('balance')).some(node => node.children.includes('balanceNoCap')), false)
+control(inspect('balance'), 'balanceBudgetCapLabel').props.onChange(null)
+assert.equal(config.balance.budgetCap, null)
 config.balance.showProgressBar = false
+const sidebarWideOptions = ['today-balance-inline', 'sidebar-text-only', 'sidebar-focus-provider', 'sidebar-magpie-overview']
+assert.equal(config.sidebarMagpieOverview, false)
+for (const checked of [true, false]) {
+  control(inspect('plan'), 'Show all Magpie providers in the entry popover').props.onChange({ target: { checked } })
+  assert.equal(config.sidebarMagpieOverview, checked)
+}
 const textOnly = 'Hide progress bars, show compact text'
 control(inspect('plan'), textOnly).props.onChange({ target: { checked: true } })
 assert.equal(config.sidebarTextOnly, true)
@@ -56,7 +71,7 @@ assert.equal(config.codingPlans.minimax.display, 'sidebar')
 assert.equal(config.codingPlans.minimax.enabled, false, 'display changes never enable a quota query')
 assert.equal(JSON.stringify(config.codingPlans.kimi), initial, 'another account is unchanged')
 tree = inspect('plan')
-assert.equal(nodes(tree).filter(node => node.props.role === 'switch' && !['today-balance-inline', 'sidebar-text-only'].includes(node.props['data-display-option'])).length, 1, 'one explicit visibility switch precedes the component controls')
+assert.equal(nodes(tree).filter(node => node.props.role === 'switch' && !sidebarWideOptions.includes(node.props['data-display-option'])).length, 1, 'one explicit visibility switch precedes the component controls')
 assert.ok(!control(tree, 'Placement').children.some(node => node.props?.value === 'off'), 'placement does not duplicate the visibility switch')
 control(tree, 'Placement').props.onChange({ target: { value: 'settings' } })
 assert.equal(config.codingPlans.minimax.display, 'settings', 'sidebar visibility preserves the settings card')
@@ -71,7 +86,7 @@ nodes(inspect('plan')).find(node => node.type === 'button' && node.children.incl
 assert.equal(navigated, 'kimi', 'navigation targets the selected account')
 const budget = nodes(inspect('budget'))
 assert.ok(!budget.some(node => node.type === 'span' && node.children.includes('Show today’s usage')), 'today visibility belongs to its own component')
-assert.equal(nodes(inspect('today')).filter(node => node.type === 'input' && node.props.type === 'checkbox' && !['today-balance-inline', 'sidebar-text-only'].includes(node.props['data-display-option'])).length, 2, 'today has separate cost and token format switches')
+assert.equal(nodes(inspect('today')).filter(node => node.type === 'input' && node.props.type === 'checkbox' && !sidebarWideOptions.includes(node.props['data-display-option'])).length, 2, 'today has separate cost and token format switches')
 control(inspect('today'), 'sidebarTodayTokens').props.onChange({ target: { checked: true } })
 assert.equal(config.sidebarTodayMetric, 'both')
 control(inspect('today'), 'sidebarTodayCost').props.onChange({ target: { checked: false } })
@@ -79,7 +94,7 @@ assert.equal(config.sidebarTodayMetric, 'tokens')
 assert.equal(control(inspect('today'), 'sidebarTodayTokens').props.disabled, true, 'at least one value remains visible')
 for (const selected of ['codex', 'strip-codex']) {
   const tree = inspect(selected)
-  assert.equal(nodes(tree).filter(node => node.props.role === 'switch' && !['today-balance-inline', 'sidebar-text-only'].includes(node.props['data-display-option'])).length, 1, 'Codex has one explicit query-enable switch')
+  assert.equal(nodes(tree).filter(node => node.props.role === 'switch' && !sidebarWideOptions.includes(node.props['data-display-option'])).length, 1, 'Codex has one explicit query-enable switch')
   for (const source of ['subscription', 'chatgpt']) {
     assert.ok(control(tree, 'Data source').children.some(node => node.props?.value === source))
     control(tree, 'Data source').props.onChange({ target: { value: source } })
@@ -90,4 +105,27 @@ for (const selected of ['codex', 'strip-codex']) {
   control(inspect(selected), 'codexQuotaEnabled').props.onChange({ target: { checked: false } })
   assert.equal(config.codexQuotaEnabled, false)
 }
+const general = inspect('general')
+const currencySelect = control(general, 'currencyLabel')
+assert.deepEqual(currencySelect.children.map(node => node.props.value), ['CNY', 'USD', 'GBP'], 'currency selector renders the catalog in order')
+const decimalsBefore = config.decimals
+currencySelect.props.onChange({ target: { value: 'GBP' } })
+assert.equal(config.currency, 'GBP'); assert.equal(config.symbol, '£'); assert.ok(config.exchangeRate > 0, 'switch keeps a usable rate')
+assert.equal(config.decimals, decimalsBefore, 'switching currency keeps the user decimal setting')
+// 余额显示币种:跨满整行(与「调整组件」同宽),保留完整的币种名称。
+const balanceTree = inspect('balance')
+const balanceCurrency = control(balanceTree, 'Balance currency')
+assert.deepEqual(balanceCurrency.children.map(node => node.props.value), ['native', 'display', 'CNY', 'USD', 'GBP'])
+assert.deepEqual(balanceCurrency.children.map(node => node.children[0]), ['Native currency', 'Follow display currency', '人民币 · CNY', 'US Dollar · USD', '英镑 · GBP'], 'full currency labels stay intact')
+assert.ok(nodes(balanceTree).some(node => node.props['data-inspector-wide'] === true && nodes(node).some(child => child.props['aria-label'] === 'Balance currency')), 'balance currency spans the full inspector width')
+control(balanceTree, 'Balance currency').props.onChange({ target: { value: 'GBP' } })
+assert.equal(config.balance.currency, 'GBP')
+// 语言与币种下拉框各占一整行(与余额显示币种同款),长文本不再被两列网格截断。
+const wideGeneral = nodes(general).filter(node => node.props['data-inspector-wide'] === true)
+assert.equal(wideGeneral.length, 2, 'language and currency selectors each take a full row')
+for (const label of ['languageLabel', 'currencyLabel']) {
+  assert.ok(wideGeneral.some(node => nodes(node).some(child => child.props['aria-label'] === label)), `${label} spans the full inspector width`)
+}
+// 通用设置组渲染在 .cm-general-grid 里(不是 .cm-inspector-controls),整行规则必须两处都有。
+assert.ok(readFileSync(new URL('../src/display/preview.css', import.meta.url), 'utf8').includes('.cm-general-grid>[data-inspector-wide]{grid-column:1/-1}'), 'general grid lets wide fields span both columns')
 console.log('[ok] display controls: per-account visibility/placement, no query enablement, independent selection, targeted navigation and separate today control')

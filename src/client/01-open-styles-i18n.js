@@ -16,13 +16,14 @@
  * (01/02/03)。DSH STORE 固定 Commit 自动审核对仓库内每个源码文件设 256 KiB
  * (262,144 字节)单文件上限,而浏览器端是单个 factory 闭包、无法按 ES 模块拆分,
  * 故按区段切片;片段不是独立模块,不要单独 import,也不要在片段间插入 import。
- * scripts/build.mjs 拼接全文后经 esbuild 压缩生成 lib/client.js(产物同样受
+ * scripts/build.mjs 拼接全文后经 esbuild 压缩生成 lib/client.ui.js(产物同样受
  * 262,144 字节上限约束);test/verify.mjs 的源码断言与字节门禁与该口径一致。
  */
 
 window.__ModuleLoader__.load({
   id: '@arzvaak/bharatcode-cost-meter',
-  factory: (require) => {
+  chunk: 'client.ui.js',
+  factory: (require, defineStyles) => {
     var module = { exports: {} }
     var exports = module.exports
     Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' })
@@ -69,6 +70,7 @@ window.__ModuleLoader__.load({
       // 可点击刷新(issue #52):action 态带手型/焦点环,厂商多窗口融合为段(.cm-qseg 竖线分隔)。
       '.cm-qstrip{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;width:100%;max-width:var(--dsh-chat-content-width,720px);margin:0 auto;box-sizing:border-box;padding:0 calc(var(--dsh-composer-side-clearance,0px) + 16px)}',
       '.cm-qchip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;background:transparent;font-size:11px;line-height:22px;color:var(--dsw-alias-label-secondary);white-space:nowrap;font-variant-numeric:tabular-nums;cursor:default}',
+      '.cm-quota-details{position:relative;min-width:0}.cm-quota-details>summary{list-style:none;cursor:pointer}.cm-quota-details>summary::-webkit-details-marker{display:none}.cm-quota-detail{white-space:normal;box-sizing:border-box;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary);font-size:12px;line-height:1.6}.cm-qstrip .cm-quota-detail{position:absolute;bottom:calc(100% + 6px);left:0;width:min(320px,calc(100vw - 32px));z-index:100}.cm-quota-detail button{margin-top:8px}',
       '.cm-qchip .cm-qlabel{color:var(--dsw-alias-label-primary);font-weight:600}',
       // display:block:qbar 不是 flex 容器,内部 qfill 默认 inline,行内盒宽高被忽略导致填充永远不可见(issue #52)。
       '.cm-qchip .cm-qbar{display:block;width:44px;height:4px;border-radius:2px;background:var(--dsw-alias-border-l1);overflow:hidden;flex:none}',
@@ -82,7 +84,8 @@ window.__ModuleLoader__.load({
       '.cm-qchip.action:focus-visible{box-shadow:0 0 0 2px var(--dsw-alias-brand-primary)}',
       '.cm-qchip.action:active{transform:translateY(0.5px)}',
       // Token Plan 统计(issue #64):厂商分节、计费方式小标签、估算列。
-      '.cm-plan-provider{display:flex;flex-direction:column;gap:8px}',
+      '.cm-plan-provider{display:flex;flex-direction:column;min-width:0;gap:8px}',
+      '.cm-plan-scroll{min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}',
       '.cm-plan-provider + .cm-plan-provider{margin-top:14px}',
       '.cm-plan-provider-name{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}',
       '.cm-plan-updated{font-size:11px;font-weight:400;color:var(--dsw-alias-label-tertiary)}',
@@ -146,7 +149,7 @@ window.__ModuleLoader__.load({
       '.cm-range{flex:1;min-width:0;accent-color:var(--dsw-alias-state-business-primary)}',
       '.cm-range-value{flex:none;min-width:44px;font-size:12px;color:var(--dsw-alias-label-tertiary);text-align:right}',
       '.cm-check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dsw-alias-label-primary);cursor:pointer}',
-      '.cm-pricing-page,.cm-pricing-content{display:grid;gap:20px;min-width:0}.cm-pricing-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.cm-pricing-heading .cm-h{font-size:16px;margin-bottom:6px}.cm-pricing-heading .cm-note{line-height:1.6}.cm-pricing-unit{flex-shrink:0;color:var(--dsw-alias-label-tertiary);font-size:11px}.cm-pricing-nav{display:flex;gap:4px;padding:4px;border-radius:10px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1)}.cm-pricing-nav-item{flex:1;min-width:0;font:inherit;color:var(--dsw-alias-label-secondary);background:transparent;border:0;border-radius:7px;padding:8px 10px;cursor:pointer}.cm-pricing-nav-item.active{color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-bg-base);box-shadow:0 1px 3px #0000000d;font-weight:600}.cm-pricing-nav-item:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary)}.cm-pricing-tools{display:grid;gap:16px}.cm-pricing-tool{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;min-width:0}.cm-pricing-tool>.cm-peak-panel{padding:0;border:0;background:none}.cm-pricing-tool p{line-height:1.65}@media(max-width:480px){.cm-pricing-heading{align-items:flex-start;flex-direction:column;gap:4px}.cm-pricing-nav-item{padding:8px 4px;font-size:12px}.cm-pricing-tool{padding:12px}}',
+      '.cm-pricing-page,.cm-pricing-content{display:grid;gap:20px;min-width:0}.cm-pricing-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.cm-pricing-heading .cm-h{font-size:16px;margin-bottom:6px}.cm-pricing-heading .cm-note{line-height:1.6}.cm-pricing-unit{flex-shrink:0;color:var(--dsw-alias-label-tertiary);font-size:11px}.cm-pricing-nav{display:flex;gap:4px;padding:4px;border-radius:10px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1)}.cm-pricing-nav-item{flex:1;min-width:0;font:inherit;color:var(--dsw-alias-label-secondary);background:transparent;border:0;border-radius:7px;padding:8px 10px;cursor:pointer}.cm-pricing-nav-item.active{color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-bg-base);box-shadow:0 1px 3px #0000000d;font-weight:600}.cm-pricing-nav-item:focus-visible,.cm-search-note button:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary)}.cm-pricing-tools{display:grid;gap:16px}.cm-pricing-tool{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;min-width:0}.cm-pricing-tool>.cm-peak-panel{padding:0;border:0;background:none}.cm-pricing-tool p{line-height:1.65}@media(max-width:480px){.cm-pricing-heading{align-items:flex-start;flex-direction:column;gap:4px}.cm-pricing-nav-item{padding:8px 4px;font-size:12px}.cm-pricing-tool{padding:12px}}',
       '.cm-price-card{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:var(--dsw-alias-bg-layer-1)}',
       '.cm-price-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
       '.cm-price-name{font-weight:600;font-size:13px;overflow-wrap:anywhere;min-width:0;flex:1 1 180px}',
@@ -161,15 +164,16 @@ window.__ModuleLoader__.load({
       '.cm-buttons{display:flex;flex-wrap:wrap;gap:10px;align-items:center}',
       '.cm-btn{font:inherit;font-size:13px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-button-elevated-fill);border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:6px 14px;cursor:pointer}',
       '.cm-btn.cm-stat-entry{font-size:12px;line-height:20px;padding:0 6px;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}',
+      '.cm-btn.cm-stat-header{border-color:var(--dsw-alias-border-l3);border-radius:7px;padding-inline:8px}',
       '@media(max-width:640px){.cm-stat-header{display:none}}',
       '.cm-btn.primary{background:var(--dsw-alias-state-business-primary);border-color:transparent;color:var(--dsw-alias-label-primary-inverted)}',
       '.cm-btn.primary:hover{opacity:0.88;background:var(--dsw-alias-state-business-primary)}',
-      '.cm-btn.danger,.cm-msg.err,.cm-bal-line.err,.cm-bal-err{color:var(--dsw-alias-state-error-primary)}',
+      '.cm-btn.danger,.cm-msg.err,.cm-bal-line.err,.cm-bal-err,.cm-budget-line.over{color:var(--dsw-alias-state-error-primary)}',
       '.cm-btn.small{padding:3px 10px;font-size:12px}',
       '.cm-msg{font-size:12px;line-height:18px;padding:8px 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l1)}',
       '.cm-msg.ok{color:var(--dsw-alias-state-success-primary)}',
       '.cm-hint{font-size:12px;color:var(--dsw-alias-label-tertiary)}',
-      '.cm-budget{display:flex;flex-direction:column;gap:10px}',
+      '.cm-budget,.cm-stack{display:flex;flex-direction:column;gap:10px}',
       '.cm-peak-alert{position:fixed;inset:auto;margin:0;box-sizing:border-box;pointer-events:auto;-webkit-app-region:no-drag;color:var(--dsw-alias-label-primary);z-index:9999;width:340px;max-width:calc(100vw - 32px);padding:16px;border-radius:14px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);box-shadow:0 14px 36px rgba(0,0,0,.22);display:flex;flex-direction:column;gap:8px;font-size:12px;animation:cm-peak-alert-in .22s cubic-bezier(.2,.8,.2,1)}',
       '.cm-peak-alert.cm-peak-alert-corner{right:20px;bottom:20px}',
       '.cm-peak-alert.cm-peak-alert-center{top:50%;left:50%;transform:translate(-50%,-50%);animation-name:cm-peak-alert-in-center}',
@@ -202,7 +206,7 @@ window.__ModuleLoader__.load({
       '.cm-ug-months{display:grid;grid-auto-flow:column;gap:3px;width:100%;font-size:10px;color:var(--dsw-alias-label-tertiary);margin-top:4px}',
       '.cm-ug-monthc{white-space:nowrap}',
       '.cm-budget-line{font-size:13px;color:var(--dsw-alias-label-secondary)}',
-      '.cm-budget-line.over{color:var(--dsw-alias-state-error-primary)}',
+      '',
       '.cm-peak-strip{display:flex;align-items:center;gap:6px;margin-top:4px;min-width:0}',
       '.cm-peak-track{position:relative;display:flex;flex:1;height:6px;min-width:0;border-radius:999px;overflow:hidden;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-3)}',
       '.cm-peak-segment{height:100%;flex:1}',
@@ -281,7 +285,7 @@ window.__ModuleLoader__.load({
       '.cm-bbox-label{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}',
       '.cm-bbox-pct{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}',
       '.cm-bbox.warn .cm-bbox-pct{color:var(--dsw-alias-state-warn-primary)}',
-      '.cm-bbox.over .cm-bbox-pct{color:var(--dsw-alias-state-error-primary)}',
+      '',
       '.cm-bbox-bar{height:6px;border-radius:999px;background:var(--dsw-alias-bg-layer-3);overflow:hidden}',
       '.cm-bbox-bar.segments{display:flex;height:8px}',
       '.cm-bbox-bar.segments .cm-bbox-fill{flex:none;border-radius:0;height:100%}',
@@ -298,8 +302,8 @@ window.__ModuleLoader__.load({
       '.cm-dir-label{flex:1 1 40%;font-size:12px;color:var(--dsw-alias-label-secondary)}',
       '.cm-dir-row .cm-input{flex:1 1 60%;width:auto}',
       '.cm-bbox-fill{height:100%;border-radius:999px;background:var(--dsw-alias-state-business-primary)}',
-      '.cm-balance-name{display:inline-flex;align-items:center;gap:4px;min-width:0}',
-      '.cm-model-costs{font-size:12px}.cm-model-costs .cm-bal-label{white-space:nowrap}.cm-model-top{gap:4px;max-width:180px;overflow:hidden;text-overflow:ellipsis}.cm-model-costs .cm-collapse-h{min-width:0;width:100%;white-space:nowrap}.cm-model-costs .cm-bbox-bar{margin-top:3px}',
+      '.cm-balance-name{display:inline-flex;align-items:center;gap:4px;min-width:0;overflow-wrap:anywhere}',
+      '.cm-model-costs{font-size:12px}.cm-model-costs .cm-bal-label,.cm-today-values>span{white-space:nowrap}.cm-model-top{gap:4px;max-width:180px;overflow:hidden;text-overflow:ellipsis}.cm-model-costs .cm-collapse-h{min-width:0;width:100%;white-space:nowrap}.cm-model-costs .cm-bbox-bar{margin-top:3px}',
       '.cm-bal-label{min-width:0;overflow:hidden;text-overflow:ellipsis}',
       '.cm-bal-amt{margin-left:auto;text-align:right;flex-shrink:0}',
       '.cm-bbox-pct.cm-bal-amt{color:var(--dsw-alias-state-business-primary)}',
@@ -340,13 +344,16 @@ window.__ModuleLoader__.load({
       '.cm-mm-row.wide .cm-mm-text{flex:1;min-width:0;font-size:12px;color:var(--dsw-alias-label-secondary);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.cm-bal-line{font-size:13px;color:var(--dsw-alias-label-secondary)}',
       '.cm-bal-line.warn{color:var(--dsw-alias-state-warn-primary,#b45309)}',
-      // footer.action 与其它插件共用 flex 容器；宽栏费用独占一行，窄栏图标纵排。
-      // SlotOutlet 会多一层 display:contents 容器（当前宿主同样如此），布局规则需命中外层 flex。
-      // 没有这层包裹时直接子节点就是费用栈，两种结构都要命中；卡片隐藏/卸载后规则自动失效。
-      ':has(>.cm-footer-stack),:has(>[data-slot="sidebar.footer.action"]>.cm-footer-stack){flex-wrap:wrap;flex:0 0 auto;height:auto;min-height:0;align-content:flex-start}',
-      // Desktop skins can stretch both footer containers; keep the cards next to settings.
-      ':has(>div>[data-slot="sidebar.footer.action"]>.cm-footer-stack){flex:0 0 auto;height:auto;min-height:0}',
-      ':has(>.cm-footer-stack.rail),:has(>[data-slot="sidebar.footer.action"]>.cm-footer-stack.rail){flex-direction:column;flex-wrap:nowrap;align-items:center;gap:6px}',
+      '.cm-balance-heading,.cm-search-note{display:inline-flex;align-items:center}.cm-search-note{position:relative;margin-inline-start:3px}.cm-search-note button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:24px;height:24px;color:var(--dsw-alias-label-tertiary);cursor:pointer;border-radius:5px}.cm-search-note button:hover{color:var(--dsw-alias-label-primary)}.cm-search-note button span{display:grid;place-items:center;width:12px;height:12px;border:1px solid currentColor;border-radius:50%;font:600 10px/1 sans-serif}.cm-search-note-text:not([hidden]){position:absolute;z-index:3;inset-block-start:100%;inset-inline-start:0;width:max-content;max-width:min(225px,53vw);padding:6px 9px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.5;white-space:normal}',
+      // Give the cost card a row inside SlotOutlet, or inside the action row on older hosts.
+      '[data-slot="sidebar.footer.action"]:has(>[data-cm-sidebar-card],>[data-slot-item]>[data-cm-sidebar-card]){display:flex!important;flex:1 1 auto;min-width:0;flex-wrap:wrap;align-content:flex-start}',
+      ':not([data-slot]):has(>[data-cm-sidebar-card]){flex-wrap:wrap;align-content:flex-start}',
+      // Leave enough space between actions to wrap even a peer with a zero flex basis.
+      ':has(>[data-cm-sidebar-card]:not(.rail)),[data-slot="sidebar.footer.action"]:has(>[data-slot-item]>[data-cm-sidebar-card]:not(.rail)){column-gap:1px}',
+      ':has(>[data-cm-sidebar-card].rail),[data-slot="sidebar.footer.action"]:has(>[data-slot-item]>[data-cm-sidebar-card].rail){flex-direction:column;flex-wrap:nowrap;align-items:center;gap:6px}',
+      // Some Desktop skins stretch both footer containers above the settings button.
+      ':has(>[data-cm-sidebar-card]),:has(>[data-slot-item]>[data-cm-sidebar-card]),:has(>[data-slot="sidebar.footer.action"]>[data-cm-sidebar-card]),:has(>[data-slot="sidebar.footer.action"]>[data-slot-item]>[data-cm-sidebar-card]),:has(>div>[data-slot="sidebar.footer.action"]>[data-cm-sidebar-card]),:has(>div>[data-slot="sidebar.footer.action"]>[data-slot-item]>[data-cm-sidebar-card]){height:auto;min-height:0}',
+      ':not([data-slot]):has(>[data-cm-sidebar-card]),:has(>[data-slot="sidebar.footer.action"]>[data-cm-sidebar-card]),:has(>[data-slot="sidebar.footer.action"]>[data-slot-item]>[data-cm-sidebar-card]),:has(>div>[data-slot="sidebar.footer.action"]>[data-cm-sidebar-card]),:has(>div>[data-slot="sidebar.footer.action"]>[data-slot-item]>[data-cm-sidebar-card]){flex:0 0 auto}',
       '.cm-footer-stack{display:flex;flex:none;order:-1;flex-direction:column;gap:6px;width:100%;min-width:0;max-width:100%;align-items:stretch;box-sizing:border-box}',
       '.cm-footer-stack.rail{align-items:center;order:1}',
       '.cm-footer-stack .cm-bbox{width:100%;min-width:0}',
@@ -383,7 +390,7 @@ window.__ModuleLoader__.load({
       '.cm-footer-stack.text-only:not(.rail) .cm-mm>.cm-mm-title,.cm-footer-stack.text-only:not(.rail) .cm-codex-head,.cm-footer-stack.text-only:not(.rail) .cm-mm-reset{flex:1 0 100%;min-width:0}',
       '.cm-footer-stack.text-only:not(.rail) .cm-mm-row:not(.cm-mm-title){gap:4px;padding:0;min-width:0;max-width:100%}',
       '.cm-footer-stack.text-only .cm-mm-row .cm-bbox-label{max-width:115px;flex:0 1 auto}.cm-footer-stack.text-only .cm-mm-row .cm-bbox-pct{min-width:0}',
-      '@media (max-width:640px){.cm-cards{grid-template-columns:1fr}.cm-grid{grid-template-columns:1fr}.cm-budget-controls{grid-template-columns:1fr}}',
+      '@media (max-width:640px){.cm-cards,.cm-grid,.cm-budget-controls{grid-template-columns:1fr}}',
       // ── dsh-pocket 手机端适配(task-10):双判据 —— @media (max-width:1023px) 覆盖真实窄屏,
       //    data-dsh-pocket-layout="mobile" 覆盖宽屏强制移动布局;两条判据都只新增覆盖,桌面不变。──
       '@media (max-width:1023px){.cm-section{padding-bottom:calc(16px + env(safe-area-inset-bottom))}.cm-cards,.cm-overview-grid>.cm-cards,.cm-grid,.cm-budget-controls{grid-template-columns:1fr;gap:8px}.cm-card{padding:10px 12px}.cm-card-value{font-size:17px}.cm-card-sub,.cm-bal-line,.cm-bal-amt{overflow-wrap:anywhere}.cm-buttons,.cm-toolbar,.cm-row,.cm-budget-head{flex-wrap:wrap}.cm-btn,.cm-tab,.cm-foot,.cm-corner-chip{min-height:36px;height:auto}.cm-tabs{flex-wrap:nowrap;overflow-x:auto}.cm-tab{flex:none}.cm-qstrip{padding:0 8px}.cm-qguide{max-width:calc(100vw - 24px);--cm-guide-top:var(--dsh-frame-overlay-top,calc(var(--dsh-frame-chrome-top,var(--dsh-frame-top-clearance,0px)) + 10px + env(safe-area-inset-top)))}.cm-peak-alert{max-width:calc(100vw - 24px)}.cm-peak-alert.cm-peak-alert-corner{right:12px;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:auto}.cm-footer-stack{padding-bottom:env(safe-area-inset-bottom)}.cm-stat-dialog-body{padding:14px;padding-bottom:calc(14px + env(safe-area-inset-bottom))}}',
@@ -394,7 +401,7 @@ window.__ModuleLoader__.load({
       // Theme backgrounds may carry alpha. Flatten owned surfaces without changing host tokens.
       'body{--cm-opaque-base:#fff}body[data-ds-dark-theme],body[data-theme=dark],html[data-theme=dark] body{--cm-opaque-base:#151517}',
       '.cm-section,.cm-stat-dialog,.cm-qguide,.cm-peak-alert,.cm-footer-stack.simple{background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-base,#fff)) r g b / 1)}',
-      '.cm-today-values{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 8px;min-width:0;max-width:100%}.cm-today-values>span{white-space:nowrap}.cm-today-values[data-both=true]>[data-cm-today=tokens]{font-size:11px;color:var(--dsw-alias-label-secondary)}',
+      '.cm-today-values{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 8px;min-width:0;max-width:100%}.cm-today-values[data-both=true]>[data-cm-today=tokens]{font-size:11px;color:var(--dsw-alias-label-secondary)}',
       '.cm-simple-summary{background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-base,#fff)) r g b / 1)}',
       '.cm-plan-gauges{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr));gap:6px}.cm-plan-gauges .cm-mm-row{display:grid;grid-template-columns:1fr;gap:0;justify-items:center;margin:0;padding:0;color:var(--dsw-alias-state-business-primary,#4b7ff5)}.cm-plan-gauges svg{grid-area:1/1;width:100%;max-width:64px}.cm-plan-gauges .cm-bbox-pct{grid-area:1/1;align-self:center;text-align:center;transform:translateY(-3px);font-size:12px}.cm-plan-gauges .cm-bbox-label{grid-area:1/1;align-self:end;padding-bottom:8%;max-width:100%;text-align:center;overflow:hidden;text-overflow:ellipsis}.cm-plan-gauges .cm-mm-row:not(:has(svg)){grid-column:1/-1;display:flex}.cm-plan-gauges .warn{color:var(--dsw-alias-state-warn-primary,#d97706)}.cm-plan-gauges .over{color:var(--dsw-alias-state-error-primary,#dc2626)}',
     ].join('\n')
@@ -405,6 +412,7 @@ window.__ModuleLoader__.load({
     // 才第一次有了实际影响(此前几何写在内联样式里,陈旧样式表无害)。
     // 仍保留按 id 复用:内容一致时不重复插入,也不动宿主/皮肤可能挂上的同一节点。
     const cssTagId = 'dsh-cost-meter/client.css'
+    const mainStyle = defineStyles?.(() => css)
     if (typeof document !== 'undefined' && document.head !== undefined) {
       const existing = document.querySelector('style[data-plugin-css=' + JSON.stringify(cssTagId) + ']')
       if (existing?.textContent !== css) {
@@ -413,7 +421,8 @@ window.__ModuleLoader__.load({
         tag.dataset.pluginCss = cssTagId
         tag.textContent = css
         if (existing === null) document.head.appendChild(tag)
-      }
+        mainStyle?.track(tag)
+      } else mainStyle?.track(existing)
     }
 
     // ── 多语言(中/英) ──────────────────────────────────────────────────────
@@ -430,6 +439,11 @@ window.__ModuleLoader__.load({
         balanceQueryFailed: '余额查询失败:{message}',
         unknownError: '未知错误',
         balance: '余额',
+        credits: '积分', package: '套餐',
+        // 只收录能帮助区分额度类别的固定短语，Credits 等常见单位沿用原文。
+        'gw:extra credits': '额外积分', 'gw:total credits': '总积分', 'gw:add-on credits': '附加积分',
+        'gw:add-on remaining': '剩余附加额度', 'gw:daily credits': '每日积分', 'gw:monthly credits': '月度积分',
+        'gw:image generation': '图像生成',
         officialBalance: 'DeepSeek 余额',
         quotaComposer: '输入框上方',
         quotaSidebarSettings: '侧栏和设置页',
@@ -437,15 +451,14 @@ window.__ModuleLoader__.load({
         quotaSettingsComposer: '设置页和输入框上方',
         quotaAllPositions: '全部位置',
         queryFailed: '查询失败',
-        balanceTitle: 'DeepSeek 开放平台账户余额',
         reconcileLabel: '官方余额变动与本地账本交叉对账(偏差超阈时提示)',
-        totalBalance: '总余额 {amount}',
+        searchCoverageNote: '搜索统计说明',
+        sidebarChip: '费用卡片',
         grantedToppedUp: '赠送 {granted} · 充值 {toppedUp}',
         updatedAt: '更新时间 {time}',
         // 预算图框
         budgetOf: '预算({period})',
         usedOf: '已用 {used} / {amount}',
-        todayShare: '今日 {amount} · 占预算 {pct}',
         monthTotal: '本月 {month} · 累计 {total}',
         budget: '预算',
         todayCostTitle: '今日费用（按当前价表计算）',
@@ -493,7 +506,10 @@ window.__ModuleLoader__.load({
         tierPeak: '峰时',
         // 余额面板
         balanceApiKey: '余额专用 API Key',
-        balanceKeyHint: '优先使用此开放平台 Key；未配置时读取已登录官方账号余额，其次沿用模型凭据。',
+        balanceSourceChoice: '余额来源',
+        balanceSourceAuto: '自动（模型 Key 优先）',
+        balanceSourceAccount: 'DSH 登录钱包',
+        balanceSourceHint: '手选账号或专用 Key 优先。',
         balanceLine: '总余额 {total} · 赠送 {granted} · 充值 {toppedUp} · 更新于 {time}',
         balanceQueryFailedHint: '余额查询失败:{message}',
         balanceNotQueried: '未查询余额',
@@ -528,13 +544,17 @@ window.__ModuleLoader__.load({
         balanceBarToday: '当日已用 {amount}',
         balanceBarSpent: '已用 {amount}',
         barDirectionsTitle: '进度条方向',
-        barDirection_balance: '余额条(官方/自定义)',
-        barDirection_budget: '预算条',
-        barDirection_go: 'Go 额度条',
-        barDirection_plan: 'Plan / Codex 额度条',
         barDirectionRemaining: '剩余方向(满 → 空)',
         barDirectionUsed: '已用方向(空 → 满)',
         balanceBudgetCapLabel: '额度上限 (可选)',
+        balanceNoCap: '未设预算上限，仅显示官方余额。',
+        openAiCreditAdd: '添加 OpenAI API 赠送额度',
+        openAiCreditAmount: '赠送金额（USD）',
+        openAiCreditStart: '生效日期（UTC）',
+        openAiCreditExpiry: '到期日期（UTC）',
+        openAiCreditBilling: '查看 OpenAI 官方额度',
+        openAiCreditNote: '用赠送金额减去本周期的组织 API 费用估算剩余额度。起止日期从官方额度页面填写，到期当日 00:00 UTC 归零。',
+        openAiCreditSummary: '总额 {total} · 组织费用 {used} · 预估剩余 {remaining} · UTC 到期 {expiry}',
         customBalanceInvalidJson: 'JSON 格式无效',
         // 自定义余额安全配置(v1.7.6,issue #86)
         customBalanceHeadersVarNote: '{{VAR_NAME}} 从凭据库或环境变量读取。<ROUTE>_API_KEY 中 ROUTE 为大写 Provider ID，符号改下划线，如 openai→OPENAI_API_KEY。同名共用密钥。',
@@ -547,7 +567,7 @@ window.__ModuleLoader__.load({
         customBalanceLine: '剩余 {remaining} · 已用 {spend} / 额度 {maxBudget} · 更新于 {time}',
         customBalanceRemaining: '剩余 {amount}',
         refreshCustomBalance: '刷新自定义余额',
-        goQuotaTitle: 'OpenCode Go 订阅额度',
+        goQuotaTitle: 'OpenCode Go 订阅额度', goLimited: '已达限额',
         goQuotaRowLabel: 'Go',
         goWindowRolling: '滚动 5 小时',
         goWindowWeekly: '本周',
@@ -567,7 +587,6 @@ window.__ModuleLoader__.load({
         goQuotaFetchedAt: '更新于 {time}',
         goQuotaDisplayLabel: 'Go 额度显示位置',
         goQuotaRefreshIntervalLabel: 'Go 额度刷新间隔(分钟)',
-        goQuotaRefreshMinutesUnit: '分钟',
         goQuotaKeyLabel: 'OpenCode Go API Key(可选,留空自动发现)',
         goMainLabel: 'Go 额度主档位',
         goDetailLabel: 'Go 图框详细信息',
@@ -585,13 +604,18 @@ window.__ModuleLoader__.load({
         goQuotaNotQueried: '未查询额度',
         codingPlanAnthropic: 'Anthropic(Claude Pro/Max)',
         codingPlanZai: 'Z.ai / 智谱 GLM Coding Plan',
+        zaiPlanKeyLabel: '智谱个人或团队 Coding Plan API Key',
+        zaiPlanKeyMissing: '请配置 Coding Plan API Key',
+        agyLinkQuotaAdd: '添加 Antigravity 额度',
+        subscriptionsQuotaAdd: '添加 dsh-plugin-subscriptions',
+        managerQuotaAdd: '添加 Antigravity-Manager', managerCredential: '管理密码（未设置时使用代理 API Key）', managerSaveFirst: '保存来源后即可填写管理凭据。',
         codingPlanMinimax: 'MiniMax M Plan / Token Plan',
         codingPlanMinimaxTitle: 'MiniMax Plan',
         minimaxOrigin: '查询域名（HTTPS）',
         minimaxOriginNote: '留空自动选择官方站点。填写后 Key 仅发往该域名；使用可信地址，不含路径。',
         codingPlanRemain5h: '5h',
         codingPlanRemain7d: '7d',
-        balanceRechargeLink: '打开 DeepSeek 充值页(platform.deepseek.com/usage)',
+        balanceRechargeLink: '查看 DeepSeek 官方用量与充值',
         codexQuotaTitle: 'ChatGPT (Codex) 额度',
         codexQuotaEnable: 'Codex 额度未开启 · 点此开启',
         codexQuotaFive: '5h 额度',
@@ -614,6 +638,8 @@ window.__ModuleLoader__.load({
         quotaEnableFirst: '先勾选启用这一项',
         quotaRefreshReady: '启用并保存显示位置后可刷新',
         quotaRemove: '删除',
+        translateGatewayQuotaLabels: '翻译供应商额度标签',
+        translateGatewayQuotaLabelsHint: 'DSH 和插件都使用中文时，翻译「总积分」「附加积分」等额度标签。',
         quotaSectionNote: '勾选启用后会排到最上面;点名称可展开该项自己的配置。自定义余额最多 8 条,网关来源最多 4 条。',
         goQuotaDisabledNote: '开启后读取 OpenCode Go 的滚动 5 小时、周、月额度,显示在侧栏、设置页及右下角;无订阅时提示原因。',
         cornerLabel: '右下角显示(dock)',
@@ -680,12 +706,7 @@ window.__ModuleLoader__.load({
         groupMoney: '金额与币种',
         groupSidebar: '侧边栏显示',
         sidebarSimple: '简化侧栏显示',
-        sidebarSimpleNote: '精简卡片,保留金额、额度和悬停详情;高度最多占屏幕 38%,超出可滚动。关闭后恢复。',
         closeGuide: '关闭提示',
-        todayBudget: '今日 / {period}预算',
-        sidebarStyleLabel: '侧边栏进度条样式',
-        sidebarStyleStandard: '标准',
-        sidebarStyleCompact: '紧凑(两列)',
         restorePriceMatches: '恢复已移除的模型 ({count})',
         removePriceMatchHint: '移除会清除手动映射并隐藏此行，可恢复；不会删除用量记录，后续按自动匹配规则计价。',
         groupCorner: '右下角角标',
@@ -757,9 +778,6 @@ window.__ModuleLoader__.load({
         billingClassPlan: 'Plan 订阅',
         billingClassAuto: '自动',
         billingClassApi: 'API 按量',
-        catalogDisplayLabel: '在费用设置直接显示',
-        catalogDisplayHint: '仅控制是否在费用价格表直接显示;不影响挂载和计费。取消勾选后仍在价格表内,可随时改回。',
-        priceTableDisplayHint: '展开厂商可编辑价格；取消挂载的内置模型可在下方恢复。',
         priceMultiplySeparate: '分别设置倍率',
         priceMultiplyHint: '可输入 2 × 0.8',
         priceMultiplyAll: '修改倍率会同步到本模型全部单价',
@@ -768,23 +786,18 @@ window.__ModuleLoader__.load({
         priceMatchLabel: '未知模型名自动匹配',
         priceMatchAuto: '自动(去后缀 / 前缀 / 家族相似)',
         priceMatchExact: '仅精确匹配',
-        priceMatchNote: '手动指定优先；自动匹配只接受同名及日期、版本、上下文后缀。未命中的 DeepSeek 用默认价，其他渠道不计价。',
-        unmatchedTitle: '待匹配与手动设置',
-        unmatchedHint: '按渠道和模型分别设置：选择价格表条目、自定义价格，或标记为本地模型。自定义价格只用于当前渠道。',
+        priceMatchNote: '优先使用手动指定和渠道价格，自动识别同名模型及日期标签。',
         overrideTargetDefault: 'DeepSeek 默认价',
         overrideRemove: '移除',
-        overrideTargetLocal: '本地模型（零消耗）',
-        matchedTitle: '已匹配价格的模型',
-        matchedHint: '当前使用自动匹配。可改选价格表条目、自定义价格或零费用；保存后移入上方手动设置区。Token 仍会统计。',
-        matchedKeepAuto: '保持自动命中',
-        overrideNone: '暂无手动匹配覆盖。',
-        mountedSuffix: '已挂载(参与计费)',
+        unmatchedTitle: '待匹配与手动设置',
+        unmatchedHint: '按渠道和模型分别设置：选择价格表条目、自定义价格，或标记为本地模型。自定义价格只用于当前渠道。',
+        sectionLabel: '费用',
+        usageSectionLabel: '用量',
         flatInput: '输入',
         flatCached: '缓存读取',
         flatCacheWrite: '缓存写入',
         cacheWriteFallback: '留空时按缓存读取价计费',
         flatOutput: '输出',
-        deepseekMountedHeader: 'DeepSeek 价格表(已挂载)',
         codingPlanKimi: 'Kimi Code / Moonshot',
         codingPlanOpenrouter: 'OpenRouter',
         codingPlanSiliconflow: 'SiliconFlow 硅基流动',
@@ -797,6 +810,7 @@ window.__ModuleLoader__.load({
         codingPlanBaidu: '百度千帆 Token Plan',
         quotaUsedTotal: '已用 / 总额度',
         wbT: 'WorkBuddy 积分', wbH: '自动读取 WorkBuddy 积分。',
+        traeT: 'Trae 积分', traeH: '通过 dsh-connect-trae 自动读取国内版、企业版和国际版积分与套餐状态。',
         codingPlanFactory: 'Factory (Droid)',
         codingPlanOpendesign: 'OpenDesign',
         opendesignWorkspace: 'OpenDesign 工作区 ID',
@@ -815,10 +829,6 @@ window.__ModuleLoader__.load({
         qwenPlanStartLabel: '订阅起始日(可选,格式 YYYY-MM-DD;留空按自然月)',
         qwenRatesLabel: 'Credits 抵扣率覆盖(可选;每百万 token 抵扣的 Credits,留空用内置表)',
         qwenRatesModelPlaceholder: '模型名,如 qwen3.8-max-preview',
-        qwenRatePlaceholder: '费率',
-        qwenRate_input: '输入',
-        qwenRate_cachedInput: '缓存读',
-        qwenRate_output: '输出',
         qwenRateDraftNote: '待填齐三项正数后自动保存；全部清空恢复内置表。',
         qwenRatesAdd: '添加',
         qwenLocalNote: 'Credits 本地估算，以控制台为准。统计归属千问套餐的 Plan 调用；不计按量 API。表外模型需设抵扣率。',
@@ -874,13 +884,13 @@ window.__ModuleLoader__.load({
         usageTotal: '累计 {tokens} tokens · 输入 {input} · 缓存 {cache} · 输出 {output} · {calls} 次调用',
         usageDay: '{date}:共 {tokens} tokens(输入 {input} · 缓存 {cache} · 输出 {output})· {calls} 次调用 · {cost}',
         usageEmpty: '暂无历史数据,开始对话后每日用量会汇总在这里',
-        usageSectionLabel: '用量',
-        displaySettings: '显示设置',
         // 设置页标签(issue #29)
         tabOverview: '概览',
+        quotaRemoveConfirm: '确认删除',
         tabQuotas: '额度',
         tabUsage: '用量',
         tabPricing: '价格',
+        quotaSidebar: '侧栏', quotaOpenDisplay: '显示设置 →',
         tabDisplay: '显示',
         historyDataTitle: '历史数据',
         positionLabel: '会话费用显示位置',
@@ -899,10 +909,6 @@ window.__ModuleLoader__.load({
         sidebarLabel: '当日费用显示',
         sidebarOn: '侧边栏底部',
         currencyLabel: '货币单位',
-        currencyCny: '人民币 CNY',
-        currencyUsd: '美元 USD',
-        currencyEur: '欧元 EUR',
-        symbolLabel: '货币符号',
         rateLabel: '汇率(1 美元 = ? 目标币种)',
         decimalsLabel: '小数位数',
         balanceDisplayLabel: '余额显示位置',
@@ -919,7 +925,7 @@ window.__ModuleLoader__.load({
         pricingCurrencyNote: '决定同步价格所用的官方页语言；同步后的价格用于后续调用。',
         priceTableNote: 'Pro 与 Flash 分别按官方单价计费，旧 Flash 名称按 Flash 价结算。工作日北京时间 09–12、14–18 为峰时段，周末及中国公众假期全天谷价。改价用于后续调用，已记录金额保留；修正旧费用请确认后使用历史重算。缓存写入按命中价。',
         datedPriceNote: '这里显示当前适用价格。手工编辑会取消此条后续预定调价，已发生的历史价格仍保留。',
-        defaultModelId: 'default(未匹配模型时回退)',
+        defaultModelId: '默认价格',
         newModelPlaceholder: '新模型 ID(如 deepseek-v4-pro)',
         addModel: '添加模型',
         dataSync: '数据与同步',
@@ -947,9 +953,6 @@ window.__ModuleLoader__.load({
         // 语言
         languageLabel: '界面语言',
         localeAuto: '跟随 DSH(自动)',
-        localeZh: '简体中文',
-        localeEn: 'English',
-        sectionLabel: '费用',
         // RPC 错误
         rpcFailed: '{method} 调用失败',
         rpcSyncFailed: '同步调用失败',
@@ -971,14 +974,13 @@ window.__ModuleLoader__.load({
         quotaSettingsComposer: 'Settings and input box',
         quotaAllPositions: 'All locations',
         queryFailed: 'Query failed',
-        balanceTitle: 'DeepSeek open-platform account balance',
         reconcileLabel: 'Cross-check official balance changes against the local ledger (warn when they diverge)',
-        totalBalance: 'Total {amount}',
+        searchCoverageNote: 'Search usage details',
+        sidebarChip: 'Cost card',
         grantedToppedUp: 'Granted {granted} · Topped-up {toppedUp}',
         updatedAt: 'Updated {time}',
         budgetOf: 'Budget ({period})',
         usedOf: 'Used {used} / {amount}',
-        todayShare: 'Today {amount} · {pct} of budget',
         monthTotal: 'This month {month} · All time {total}',
         budget: 'Budget',
         todayCostTitle: "Today's cost (calculated using current rates)",
@@ -1021,7 +1023,10 @@ window.__ModuleLoader__.load({
         tierOffPeak: 'Off-peak',
         tierPeak: 'Peak',
         balanceApiKey: 'Balance API key',
-        balanceKeyHint: 'This Open Platform key takes priority; otherwise the signed-in official account balance is read, then model credentials.',
+        balanceSourceChoice: 'Balance source',
+        balanceSourceAuto: 'Auto (model key first)',
+        balanceSourceAccount: 'DSH account wallet',
+        balanceSourceHint: 'Selected accounts or dedicated keys take priority.',
         balanceLine: 'Total {total} · Granted {granted} · Topped-up {toppedUp} · Updated {time}',
         balanceQueryFailedHint: 'Balance query failed: {message}',
         balanceNotQueried: 'Balance not queried',
@@ -1056,13 +1061,17 @@ window.__ModuleLoader__.load({
         balanceBarToday: 'Today {amount}',
         balanceBarSpent: 'Spent {amount}',
         barDirectionsTitle: 'Progress bar direction',
-        barDirection_balance: 'Balance bars (official/custom)',
-        barDirection_budget: 'Budget bar',
-        barDirection_go: 'Go quota bar',
-        barDirection_plan: 'Plan / Codex quota bars',
         barDirectionRemaining: 'Remaining (full → empty)',
         barDirectionUsed: 'Used (empty → full)',
         balanceBudgetCapLabel: 'Budget cap (optional)',
+        balanceNoCap: 'Official balance only until a budget cap is set.',
+        openAiCreditAdd: 'Add OpenAI API credits',
+        openAiCreditAmount: 'Grant amount (USD)',
+        openAiCreditStart: 'Start date (UTC)',
+        openAiCreditExpiry: 'Expiration date (UTC)',
+        openAiCreditBilling: 'View OpenAI credit grants',
+        openAiCreditNote: 'Estimated remaining credits equal the grant amount less organization API costs. Enter the dates from Credit grants. The estimate expires at 00:00 UTC on the expiration date.',
+        openAiCreditSummary: 'Grant {total} · Organization costs {used} · Estimated remaining {remaining} · Expires {expiry} UTC',
         customBalanceInvalidJson: 'Invalid JSON',
         // Custom-balance security settings (v1.7.6, issue #86)
         customBalanceHeadersVarNote: '{{VAR_NAME}} reads a credential or environment variable. <ROUTE>_API_KEY uses an uppercase Provider ID with underscores, such as openai→OPENAI_API_KEY. Names can share a key.',
@@ -1075,7 +1084,7 @@ window.__ModuleLoader__.load({
         customBalanceLine: 'Remaining {remaining} · Spent {spend} / Budget {maxBudget} · Updated {time}',
         customBalanceRemaining: 'Remaining {amount}',
         refreshCustomBalance: 'Refresh custom balance',
-        goQuotaTitle: 'OpenCode Go subscription quota',
+        goQuotaTitle: 'OpenCode Go subscription quota', goLimited: 'Limit reached',
         goQuotaRowLabel: 'Go',
         goWindowRolling: 'Rolling 5h',
         goWindowWeekly: 'Weekly',
@@ -1095,7 +1104,6 @@ window.__ModuleLoader__.load({
         goQuotaFetchedAt: 'Updated {time}',
         goQuotaDisplayLabel: 'Go quota display position',
         goQuotaRefreshIntervalLabel: 'Go quota refresh interval (minutes)',
-        goQuotaRefreshMinutesUnit: 'min',
         goQuotaKeyLabel: 'OpenCode Go API key (optional; empty = auto-detect)',
         goMainLabel: 'Go quota primary window',
         goDetailLabel: 'Go box details',
@@ -1113,13 +1121,18 @@ window.__ModuleLoader__.load({
         goQuotaNotQueried: 'Quota not queried',
         codingPlanAnthropic: 'Anthropic (Claude Pro/Max)',
         codingPlanZai: 'Z.ai / Zhipu GLM Coding Plan',
+        zaiPlanKeyLabel: 'Personal or team GLM Coding Plan API key',
+        zaiPlanKeyMissing: 'Coding Plan API key required',
+        agyLinkQuotaAdd: 'Add Antigravity quota',
+        subscriptionsQuotaAdd: 'Add dsh-plugin-subscriptions',
+        managerQuotaAdd: 'Add Antigravity-Manager', managerCredential: 'Admin password (or proxy API key if unset)', managerSaveFirst: 'Save the source to enter its admin credential.',
         codingPlanMinimax: 'MiniMax M Plan / Token Plan',
         codingPlanMinimaxTitle: 'MiniMax Plan',
         minimaxOrigin: 'Quota origin (HTTPS)',
         minimaxOriginNote: 'Empty: official sites. Otherwise the Key is sent only to this origin. Use a trusted address without a path.',
         codingPlanRemain5h: '5h',
         codingPlanRemain7d: '7d',
-        balanceRechargeLink: 'Open DeepSeek top-up page (platform.deepseek.com/usage)',
+        balanceRechargeLink: 'Open DeepSeek usage and top-up',
         codexQuotaTitle: 'ChatGPT (Codex) quota',
         codexQuotaEnable: 'Codex quota is disabled · click to enable',
         codexQuotaFive: '5h quota',
@@ -1142,6 +1155,8 @@ window.__ModuleLoader__.load({
         quotaEnableFirst: 'Enable this item first',
         quotaRefreshReady: 'Enable and save a display position to refresh',
         quotaRemove: 'Remove',
+        translateGatewayQuotaLabels: 'Translate provider quota labels',
+        translateGatewayQuotaLabelsHint: 'Translate supported quota labels when both DSH and the plugin use Chinese.',
         quotaSectionNote: 'Enabled items move to the top; click a name to expand its own settings. Up to 8 custom balances and 4 gateway sources.',
         goQuotaDisabledNote: 'Enable OpenCode Go rolling 5h, weekly and monthly quotas in the sidebar, Settings and bottom-right corner. Missing subscriptions show a reason.',
         cornerLabel: 'Bottom-right (dock) display',
@@ -1207,12 +1222,7 @@ window.__ModuleLoader__.load({
         groupMoney: 'Money & currency',
         groupSidebar: 'Sidebar display',
         sidebarSimple: 'Simplify the sidebar',
-        sidebarSimpleNote: 'Condense cards but keep amounts, quotas and hover details. Height is capped at 38% of the viewport with scrolling. Turn off to restore.',
         closeGuide: 'Dismiss guide',
-        todayBudget: 'Today / {period} budget',
-        sidebarStyleLabel: 'Sidebar progress style',
-        sidebarStyleStandard: 'Standard',
-        sidebarStyleCompact: 'Compact (2 columns)',
         restorePriceMatches: 'Restore removed models ({count})',
         removePriceMatchHint: 'Remove clears the override and hides the row until restored. Usage records are kept; automatic price matching applies.',
         groupCorner: 'Corner chips',
@@ -1284,9 +1294,6 @@ window.__ModuleLoader__.load({
         planStatsCurveEmpty: 'Not enough samples: refresh successfully twice with a quota percentage change.',
         planStatsBarTip: '{date}: full-window est. ≈ {full} (per 1% ≈ {per1}) · actual {tokens} / {cost} · {intervals} sample interval(s)',
         planStatsNote: 'Amounts are catalog-price equivalents. Plans use quota; budgets count API only. Estimates cover dsh calls, while server percentages cover the account. Short samples are less precise. 5h rolls; week/month use local dates.',
-        catalogDisplayLabel: 'Show directly in Cost settings',
-        catalogDisplayHint: 'Controls direct display in the price table; mounting and billing stay unchanged. Hidden cards stay reachable in the table.',
-        priceTableDisplayHint: 'Expand a vendor group to edit prices; restore unmounted bundled models below.',
         priceMultiplySeparate: 'Separate multipliers',
         priceMultiplyHint: 'Try 2 × 0.8',
         priceMultiplyAll: 'Changing the multiplier applies to all rates for this model',
@@ -1295,23 +1302,18 @@ window.__ModuleLoader__.load({
         priceMatchLabel: 'Auto-match unknown model names',
         priceMatchAuto: 'Auto (strip suffix / prefix / family similarity)',
         priceMatchExact: 'Exact match only',
-        priceMatchNote: 'Manual overrides take priority. Auto-match accepts only the same name or date, version and context suffixes. Unknown DeepSeek models use the default price; other providers stay unpriced.',
-        unmatchedTitle: 'Unmatched and manually configured models',
-        unmatchedHint: 'Set each channel and model separately: select a catalog entry, use a custom price, or mark as local. Custom prices apply only to that channel.',
+        priceMatchNote: 'Manual assignments and provider prices take priority. Auto-match recognizes equivalent names and date tags.',
         overrideTargetDefault: 'DeepSeek default price',
         overrideRemove: 'Remove',
-        overrideTargetLocal: 'Local model (zero cost)',
-        matchedTitle: 'Matched models',
-        matchedHint: 'Currently matched automatically. Select a catalog entry, custom price or zero cost. Saved changes move to the manual list above; tokens still count.',
-        matchedKeepAuto: 'Keep auto match',
-        overrideNone: 'No manual match overrides.',
-        mountedSuffix: 'Mounted (billed)',
+        unmatchedTitle: 'Unmatched and manually configured models',
+        unmatchedHint: 'Set each channel and model separately: select a catalog entry, use a custom price, or mark as local. Custom prices apply only to that channel.',
+        sectionLabel: 'Cost',
+        usageSectionLabel: 'Usage',
         flatInput: 'Input',
         flatCached: 'Cache read',
         flatCacheWrite: 'Cache write',
         cacheWriteFallback: 'Leave blank to use the cache-read price',
         flatOutput: 'Output',
-        deepseekMountedHeader: 'DeepSeek price table (mounted)',
         codingPlanKimi: 'Kimi Code / Moonshot',
         codingPlanOpenrouter: 'OpenRouter',
         codingPlanSiliconflow: 'SiliconFlow',
@@ -1324,6 +1326,7 @@ window.__ModuleLoader__.load({
         codingPlanBaidu: 'Baidu Qianfan Token Plan',
         quotaUsedTotal: 'Used / total',
         wbT: 'WorkBuddy', wbH: 'Reads WorkBuddy credits automatically.',
+        traeT: 'Trae', traeH: 'Reads Trae CN, Enterprise and International credits and plan status via dsh-connect-trae.',
         codingPlanFactory: 'Factory (Droid)',
         codingPlanOpendesign: 'OpenDesign',
         opendesignWorkspace: 'OpenDesign workspace ID',
@@ -1342,10 +1345,6 @@ window.__ModuleLoader__.load({
         qwenPlanStartLabel: 'Plan start date (optional, YYYY-MM-DD; empty = calendar month)',
         qwenRatesLabel: 'Credits rate overrides (optional; credits deducted per 1M tokens; empty = built-in table)',
         qwenRatesModelPlaceholder: 'Model name, e.g. qwen3.8-max-preview',
-        qwenRatePlaceholder: 'rate',
-        qwenRate_input: 'Input',
-        qwenRate_cachedInput: 'Cached input',
-        qwenRate_output: 'Output',
         qwenRateDraftNote: 'Enter all three positive rates to save automatically; clear all to restore the built-in table.',
         qwenRatesAdd: 'Add',
         qwenLocalNote: 'Local Credits estimate; console is authoritative. Counts Plan calls assigned to Qwen. Excludes pay-as-you-go API. Add rates for other models.',
@@ -1401,13 +1400,13 @@ window.__ModuleLoader__.load({
         usageTotal: 'All-time {tokens} tokens · input {input} · cache {cache} · output {output} · {calls} calls',
         usageDay: '{date}: {tokens} tokens (input {input} · cache {cache} · output {output}) · {calls} calls · {cost}',
         usageEmpty: 'No history yet — daily usage will accumulate here',
-        usageSectionLabel: 'Usage',
-        displaySettings: 'Display settings',
         // Settings tabs (issue #29)
         tabOverview: 'Overview',
+        quotaRemoveConfirm: 'Confirm removal',
         tabQuotas: 'Quotas',
         tabUsage: 'Usage',
         tabPricing: 'Pricing',
+        quotaSidebar: 'Sidebar', quotaOpenDisplay: 'Display settings →',
         tabDisplay: 'Display',
         historyDataTitle: 'History data',
         positionLabel: 'Session cost display position',
@@ -1426,10 +1425,6 @@ window.__ModuleLoader__.load({
         sidebarLabel: 'Today cost display',
         sidebarOn: 'Sidebar footer',
         currencyLabel: 'Currency',
-        currencyCny: 'Chinese Yuan (CNY)',
-        currencyUsd: 'US Dollar (USD)',
-        currencyEur: 'Euro (EUR)',
-        symbolLabel: 'Currency symbol',
         rateLabel: 'Exchange rate (1 USD = ? target currency)',
         decimalsLabel: 'Decimal places',
         balanceDisplayLabel: 'Balance display position',
@@ -1446,7 +1441,7 @@ window.__ModuleLoader__.load({
         pricingCurrencyNote: 'Selects the official pricing-page language. Synced prices apply to subsequent calls.',
         priceTableNote: 'Pro and Flash use separate official rates; legacy Flash names use Flash rates. Weekday peaks are 01–04 and 06–10 UTC; weekends and Chinese public holidays are off-peak. Rate changes apply to later calls. Recorded amounts remain until you confirm historical recalculation. Cache writes use hit rates.',
         datedPriceNote: 'Current rates are shown here. Editing cancels any future scheduled change for this entry; earlier historical rates are retained.',
-        defaultModelId: 'default (fallback for unmatched models)',
+        defaultModelId: 'Default price',
         newModelPlaceholder: 'New model ID (e.g. deepseek-v4-pro)',
         addModel: 'Add model',
         dataSync: 'Data & sync',
@@ -1473,9 +1468,6 @@ window.__ModuleLoader__.load({
         sourceBundled: 'Bundled',
         languageLabel: 'Language',
         localeAuto: 'Follow DSH (auto)',
-        localeZh: 'Simplified Chinese',
-        localeEn: 'English',
-        sectionLabel: 'Cost',
         rpcFailed: '{method} call failed',
         rpcSyncFailed: 'Sync call failed',
         rpcBalanceFailed: 'Balance refresh call failed',
@@ -1495,6 +1487,14 @@ window.__ModuleLoader__.load({
     }
     function resolveLocale(config) { return 'en' }
 
+    // DSH 为英文时保留原文，即使插件文案被显式设为中文。
+    function quotaLabel(text, t, translate, hostLocale) {
+      if (translate === false || supportedLocale(hostLocale) === 'en' || typeof text !== 'string' || !text) return text
+      const key = 'gw:' + text.trim().toLowerCase()
+      const out = t(key)
+      return out === key ? text : out
+    }
+
     /** 构造按当前语言取文案的函数 t(key, vars)。 */
     function makeT(locale) {
       const dict = false ? MESSAGES.zh : MESSAGES.en
@@ -1506,3 +1506,15 @@ window.__ModuleLoader__.load({
     }
 
     const PERIOD_KEYS = { day: 'periodDay', month: 'periodMonth', all: 'periodAll', custom: 'periodCustomRange' }
+
+    // All mounted turns share a configuration snapshot. Compute the billing inputs once per snapshot.
+    const turnPricingKeys = new WeakMap()
+    function turnPricingKey(config) {
+      if (!config || config.hideTurnCost) return null
+      if (!turnPricingKeys.has(config)) {
+        turnPricingKeys.set(config, JSON.stringify([config.prices, config.priceOverrides, config.priceMatch, config.planBilling,
+          config.codingPlans, config.goQuota?.enabled, config.peakEnabled, config.peakEffectiveAt, config.peakWindows,
+          config.peakHolidays, config.currency, config.exchangeRate]))
+      }
+      return turnPricingKeys.get(config)
+    }

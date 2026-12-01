@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFileSync, readdirSync } from 'node:fs'
 import { sanitizeConfig } from '../lib/store.js'
+import { parseKimiBalance } from '../lib/coding-plans.js'
 
 const dir = new URL('../src/client/', import.meta.url)
 const source = readdirSync(dir).filter(name => name.endsWith('.js')).sort()
@@ -64,6 +65,21 @@ const stateWith = (id, live, locale = 'zh', entry = {}) => ({
 const unavailable = [undefined, { status: 'off', message: '未找到凭据' },
   { status: 'error', message: 'HTTP 503' }, { status: 'loading' }, { status: 'ok', windows: {} }]
 
+const freshKimi = parseKimiBalance({ code: 0, data: { available_balance: 83.32 } })
+for (const amount of [freshKimi.balance.text, '余额 ¥83.32', 'Balance: ¥83.32']) {
+  const kimi = { status: 'ok', windows: { balance: { text: amount } } }
+  for (const [locale, label] of [['zh', '余额'], ['en', 'Balance']]) {
+    for (const wide of [true, false]) {
+      const tree = expanded(ui.renderSidebarFooter(stateWith('kimi', kimi, locale), wide))
+      const expected = label + ' ¥83.32'
+      assert.ok(text(cardOf(tree)).includes(expected))
+      const tooltip = text(tooltipOf(tree).props.label)
+      assert.equal(tooltip.split(expected).length, 2)
+      if (locale === 'en') assert.doesNotMatch(text(cardOf(tree)) + tooltip, /余额/)
+    }
+  }
+}
+
 for (const { id } of ui.CODING_PLAN_ROWS) for (const wide of [false, true]) {
   for (const live of unavailable) {
     const state = stateWith(id, live)
@@ -81,7 +97,8 @@ for (const { id } of ui.CODING_PLAN_ROWS) for (const wide of [false, true]) {
     if (!wide) assert.equal(text(card), '—', 'collapsed sidebar has a compact placeholder')
     else assert.match(text(card), live?.status === 'error' ? /查询失败/
       : live?.status === 'loading' ? /刷新中/
-      : live?.status === 'ok' ? /暂无额度数据/ : /未查询额度/)
+      : live?.status === 'ok' ? /暂无额度数据/
+      : id === 'zai' && live?.message ? /请配置 Coding Plan API Key/ : /未查询额度/)
   }
   for (const entry of [{ enabled: false }, { display: 'settings' }, { display: 'off' }]) {
     assert.equal(ui.renderSidebarFooter(stateWith(id, unavailable[1], 'zh', entry), wide), null,
@@ -100,7 +117,7 @@ for (const id of ['minimax', 'zai']) {
     return new Promise((resolve, fail) => { fulfill = resolve; reject = fail })
   } }
   const instance = mount(component, { id, state, wide: true, api })
-  assert.match(text(instance.tree), /Quota not queried/)
+  assert.match(text(instance.tree), id === 'zai' ? /Coding Plan API key required/ : /Quota not queried/)
   cardOf(instance.tree).props.onClick()
   await instance.flush()
   assert.equal(calls, 1)
@@ -134,5 +151,28 @@ for (const id of ['minimax', 'zai']) {
   assert.match(text(success), /35%/, 'a successful retry replaces the placeholder with current quota')
   assert.doesNotMatch(text(success), /Quota not queried|Query failed/)
 }
+
+const accountWindow = percent => ({ fiveHour: { percent, resetsAt: '' } })
+const twoZai = stateWith('zai', { status: 'ok', accountLabel: 'Work', windows: accountWindow(11), accountQuotas: [
+  { accountId: 'personal-02', accountLabel: 'Personal', status: 'ok', windows: accountWindow(22) },
+] }, 'en')
+const refreshed = []
+const dualCards = nodes(expanded(ui.renderSidebarFooter(twoZai, true, { refreshCodingPlan: async id => { refreshed.push(id); return { ok: true } } }))).filter(n => n.props['data-cm-plan'] === 'zai')
+assert.equal(dualCards.length, 2)
+assert.match(text(dualCards[0]), /Work.*11%/)
+assert.match(text(dualCards[1]), /Personal.*22%/)
+dualCards[1].props.onClick()
+await new Promise(done => setImmediate(done))
+assert.deepEqual(refreshed, ['zai@personal-02'])
+
+twoZai.config.sidebarStyle = 'compact'
+twoZai.config.codingPlans.zai.sidebarAfterSuccess = true
+twoZai.codingPlans.zai.accountQuotas[0] = {
+  accountId: 'personal-02', accountLabel: 'Personal', status: 'error', message: 'HTTP 503', windows: {},
+}
+const compactCards = nodes(expanded(ui.renderSidebarFooter(twoZai, true))).filter(n => n.props['data-cm-plan'] === 'zai')
+assert.equal(compactCards.length, 2)
+assert.match(text(compactCards[0]), /Work.*11%/)
+assert.match(text(compactCards[1]), /Personal.*Query failed/)
 
 console.log('[ok] #477: enabled Coding Plan cards retain status, real errors, keyboard retry and successful quota updates')

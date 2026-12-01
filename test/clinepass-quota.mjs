@@ -220,7 +220,7 @@ const rowsOf = (node, out = []) => {
   node.children.forEach(child => rowsOf(child, out))
   return out
 }
-const LABELS = { fiveHour: '5h', weekly: '周', monthly: '月' }
+const LABELS = { fiveHour: '5h', weekly: 'Wk', monthly: 'Mo' }
 
 const cases = [
   ['三档', { fiveHour: { percent: 4 }, weekly: { percent: 1 }, monthly: { percent: 0 } }],
@@ -247,7 +247,7 @@ for (const [label, windows] of cases) {
 
 // 空响应保留卡片与重试入口，不伪造额度进度。
 const emptyCard = ui.CodingPlanBox({ id: 'clinepass', state: stateWith({}) })
-assert.match(textOf(emptyCard), /暂无额度数据/)
+assert.match(textOf(emptyCard), /no quota data/i)
 assert.equal(rowsOf(emptyCard).length, 0, '无窗口不渲染额度进度')
 
 console.log('[ok] Cline Pass: adapter, partial windows, wiring and one-card rendering')

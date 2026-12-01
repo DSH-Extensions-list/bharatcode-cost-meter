@@ -315,6 +315,29 @@ try {
   assert.equal(queryResult.inheritedEventCount, 2)
   assert.equal(queryResult.records[1], queryRows[0])
 
+  // #597: cold backfill must not call readSession, which lists the whole corpus on rc.5.
+  let leases = 0, coldReads = 0, listingReads = 0
+  const observationAbort = new AbortController()
+  const exact = fakeCtx({ sessionQuery: {
+    async observeSession(id, options) {
+      assert.equal(options.projectionMode, 'none')
+      coldReads++; leases++
+      if (id === 'cancelled') observationAbort.abort()
+      return { header: { id, createdAt: at, isSeeded: true }, events: queryRows, inheritedEventCount: 2,
+        [Symbol.dispose]() { leases-- } }
+    },
+    readSession() { listingReads++; throw Error('unexpected corpus scan') },
+  } })
+  const exactSource = createSessionRecordSource(exact, temp('cm-exact-reads-'), TEST_DETECT)
+  for (const id of ['one', 'two', 'three']) {
+    const records = await exactSource.readRecords(id)
+    assert.equal(records[0].id, id)
+    assert.equal(records[0].seedLength, 2)
+  }
+  await assert.rejects(readSessionRecords(exact, 'limited', { maxEvents: 1 }), /history exceeds/)
+  await assert.rejects(readSessionRecords(exact, 'cancelled', { signal: observationAbort.signal }), { name: 'AbortError' })
+  assert.deepEqual({ leases, coldReads, listingReads }, { leases: 0, coldReads: 5, listingReads: 0 })
+
   // 4.2 query 失败 → persistence 分页读取 + close。
   const persistedRows = events().map((row, index) => ({ ...row, seq: index }))
   const persistedSession = { header: { id: 'db-1', createdAt: at }, events: persistedRows, inheritedEventCount: 3, revision: 'rev-db-1' }
@@ -326,7 +349,7 @@ try {
   assert.equal(dbResult.inheritedEventCount, 3)
   assert.equal(dbResult.reason, 'sessionQuery')
   assert.equal(dbResult.records.length, persistedRows.length + 1)
-  assert.deepEqual(dbResult.records[0], { type: 'session', id: 'db-1', createdAt: at })
+  assert.deepEqual(dbResult.records[0], { type: 'session', id: 'db-1', createdAt: at, seedLength: 3 })
   assert.deepEqual(pagingPersistence.calls.reads, [0, 2, 3], '按 seq 分页 offset 前进')
   assert.equal(pagingPersistence.calls.close, 1, '读完必须 close 句柄')
 
@@ -425,6 +448,21 @@ try {
   const sourceRecords = await source.readRecords('rdb-1')
   assert.equal(sourceRecords[0].type, 'session')
   assert.equal(sourceRecords.length, rdbSession.events.length + 1)
+
+  // 长会话回归(#499):651 次调用含超过 20 万条流式 text-delta/reasoning-delta 块时,统一记录源过滤增量块后不抛 SESSION_RECORD_LIMIT。
+  const streamingEvents = [
+    { type: 'request/header', seq: 0, time: at, data: { header: { config: { provider: 'deepseek', model: 'test' } } } },
+  ]
+  for (let i = 0; i < 205_000; i++) {
+    streamingEvents.push({ type: 'assistant/chunk', seq: i + 1, time: at + 1, data: { turn: 1, step: 1, chunk: { type: i % 2 === 0 ? 'text-delta' : 'reasoning-delta', text: 'x' } } })
+  }
+  streamingEvents.push({ type: 'assistant/message', seq: 205_001, time: at + 2, data: { turn: 1, step: 1, usage, message: { content: 'huge', source: { provider: 'deepseek', model: 'test' } } } })
+  const streamingLiveSession = { header: { id: 'stream-heavy', createdAt: at }, snapshotEvents: () => streamingEvents }
+  const streamingSource = createSessionRecordSource({ get: name => name === 'sessions' ? { get: id => id === 'stream-heavy' ? streamingLiveSession : undefined, list: () => [streamingLiveSession] } : undefined }, jsonlRoot, TEST_DETECT)
+  const streamingRecords = await streamingSource.readRecords('stream-heavy')
+  assert.equal(streamingRecords.length, 3, '流式增量块不计入回放记录源')
+  assert.equal(streamingRecords[2].data.message.content, undefined, '回放记录源剥离消息正文')
+  assert.equal(replaySessionRecords(streamingRecords, config).days[localDayKey(at + 2)]['deepseek:test'].input, 100)
 
   const fileSource = createSessionRecordSource(fakeCtx({}), jsonlRoot, TEST_DETECT)
   assert.equal(fileSource.mode, 'unknown', '无宿主会话服务时探测为 unknown,但仍可读文件')

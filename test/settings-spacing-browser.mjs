@@ -23,15 +23,18 @@ const makeBundle = async baseline => {
   const read = path => baseline ? execFileSync('git', ['show', 'HEAD:' + path], { cwd: root, encoding: 'utf8' }) : readFileSync(join(root, path), 'utf8')
   const client = readdirSync(join(root, 'src/client')).filter(name => name.endsWith('.js')).sort().map(name => read('src/client/' + name)).join('')
     .replace('exports.apply = apply', 'exports.fixture = { CostSection, makeT, SidebarFooter }; exports.apply = apply')
-  const code = `import React from ${literal(req.resolve('react'))};import{createRoot}from ${literal(req.resolve('react-dom/client'))};import{modelStatisticsAggregate}from ${literal(join(root,'lib/model-statistics.js'))};
+  const code = `import React from ${literal(req.resolve('react'))};import * as ReactDOMPortal from ${literal(req.resolve('react-dom'))};import{createRoot}from ${literal(req.resolve('react-dom/client'))};import{modelStatisticsAggregate}from ${literal(join(root,'lib/model-statistics.js'))};
 const el=React.createElement, chunks={},factories={};window.fixtureErrors=[];window.fixtureWrites=0;
 window.addEventListener('error',e=>window.fixtureErrors.push(e.message));window.addEventListener('unhandledrejection',e=>window.fixtureErrors.push(String(e.reason)));
-window.__ModuleLoader__={load:m=>{factories[m.chunk??'main']=m.factory;chunks[m.chunk??'main']=m.factory(name=>name==='react'?React:{Tooltip:({children})=>children})}};
+const fixtureRequire=name=>name==='react'?React:name==='react-dom'?ReactDOMPortal:{Tooltip:({children})=>children};fixtureRequire.async=async path=>{const chunk=chunks[path.slice(2)];if(!chunk)throw Error('Unexpected test chunk: '+path);return chunk};
+window.__ModuleLoader__={load:m=>{factories[m.chunk??'main']=m.factory;chunks[m.chunk??'main']=m.factory(fixtureRequire)}};
 ${client}
 ${read('src/codex/index.js')}
 ${read('src/statistics/index.js')}
 ${read('src/pricing/index.js')}
 ${read('lib/client.display.js')}
+${read('lib/client.sidebar-icons.js')}
+${read('lib/client.peak.js')}
 let state=${literal(state)},listeners=new Set(),failures=0;
 if(new URLSearchParams(location.search).get('models')==='many'){
 const keys=Array.from({length:48},(_,i)=>'fixture-'+String(i).padStart(2,'0'));
@@ -47,6 +50,7 @@ const totals=${literal(day)},statistics={from:'2026-10-12',to:'2026-10-18',retai
 const integration={available:true,enabled:false,saving:false,error:'',peer:{version:'0.66.0',compatible:true}};
 const manager={subscribe:()=>()=>{},getSnapshot:()=>integration,preview:()=>{},refresh:()=>{},choose:()=>{}};
 const stats=chunks['client.statistics.js'],codex=chunks['client.codex.js'].mount();
+const fixture=(chunks['client.ui.js']??chunks.main).fixture;
 let codexLoads=0;
 const loadCodex=async()=>{codexLoads++;if(window.fixtureFailCodex&&failures++===0)throw Error('Synthetic chunk load failure');if(window.fixtureDelayCodex)await new Promise(r=>window.fixtureResolveCodex=r);return codex};
 const Display=chunks['client.display.js'].mount({effect:()=>{}});
@@ -59,14 +63,14 @@ getBillingStatistics:async()=>statistics,updateConfig:async patch=>{window.fixtu
 applyCodexCompatHistory:async()=>{},dismissCodexCompat:async()=>{},getContextCosts:async()=>null};
 function useCost(){const[value,setValue]=React.useState(state);React.useEffect(()=>{listeners.add(setValue);return()=>listeners.delete(setValue)},[]);return{status:'ready',state:value}}
 const mount=createRoot(document.getElementById('root'));let generation=0;
-window.fixtureReset=(fail=false,delay=false)=>{window.fixtureFailCodex=fail;window.fixtureDelayCodex=delay;failures=0;api.loadCodex=()=>loadCodex();mount.render(el(chunks.main.fixture.CostSection,{key:++generation,useCost,api}))};window.fixtureReset();
-createRoot(document.getElementById('actual-sidebar')).render(el(chunks.main.fixture.SidebarFooter,{wide:true,useCost,api}));
+window.fixtureReset=(fail=false,delay=false)=>{window.fixtureFailCodex=fail;window.fixtureDelayCodex=delay;failures=0;api.loadCodex=()=>loadCodex();mount.render(el(fixture.CostSection,{key:++generation,useCost,api}))};window.fixtureReset();
+createRoot(document.getElementById('actual-sidebar')).render(el(fixture.SidebarFooter,{wide:true,useCost,api}));
 const settle=()=>new Promise(r=>setTimeout(r,60)),check=(v,message)=>{if(!v)throw Error(message)};
 const installedCodex=${literal(state.codexCompat)};
 const setCodex=compat=>{state={...state,codexCompat:compat};listeners.forEach(fn=>fn(state))};
 window.runCodexVisibilityChecks=async()=>{const result=document.getElementById('result');result.textContent='Running Codex visibility checks';try{
 window.fixtureReset();await settle();const writes=window.fixtureWrites;
-for(const missing of [undefined,{installed:false},{installed:true,enabled:false}]){setCodex(missing);await settle();const loads=codexLoads;check(![...document.querySelectorAll('.cm-tabs [role=tab]')].some(n=>n.textContent==='Codex'),'no Codex tab without the plugin');check(document.querySelectorAll('.cm-tabs [role=tab]').length===6,'six normal tabs remain');await settle();check(codexLoads===loads,'no Codex page request without the plugin');}
+for(const missing of [undefined,{installed:false},{installed:true,enabled:false}]){setCodex(missing);await settle();const loads=codexLoads;check(![...document.querySelectorAll('.cm-tabs [role=tab]')].some(n=>n.textContent==='Codex'),'no Codex tab without the plugin');check(document.querySelectorAll('.cm-tabs [role=tab]').length===7,'seven normal tabs remain');await settle();check(codexLoads===loads,'no Codex page request without the plugin');}
 setCodex(installedCodex);await settle();[...document.querySelectorAll('.cm-tabs [role=tab]')].find(n=>n.textContent==='Codex').click();await settle();check(!!document.querySelector('.cm-codex-compat'),'installed plugin shows a working Codex page');
 setCodex({...installedCodex,enabled:false});await settle();check(!document.querySelector('.cm-codex-compat'),'removing the plugin closes its settings page');check(document.querySelector('.cm-tabs [aria-selected=true]')?.textContent==='概览','removing the selected plugin returns to Overview');
 setCodex(installedCodex);await settle();check(document.querySelector('.cm-tabs [aria-selected=true]')?.textContent==='概览','reinstalling does not reopen a discarded tab');
@@ -129,7 +133,7 @@ window.fixtureReset();await settle();await tab('价格');await wait(()=>!!docume
 for(const [scope,label]of [['today','今日费用'],['summary','月度与累计'],['budget','预算']]){details=document.querySelector('[data-model-statistics="'+key+'"]');[...details.querySelectorAll('input')].find(n=>n.getAttribute('aria-label').endsWith(' · '+label)).click();await wait(()=>state.config.modelStatistics?.[key]?.[scope]===false);check(!!document.querySelector('[data-model-statistics="'+key+'"]'),'excluded models remain editable');check(state.today.cost===rawAggregates.today.cost-(scope==='today'?3:0),'daily amount follows only its switch');check(state.month.cost===rawAggregates.month.cost-(scope==='summary'?3:0),'monthly amount follows only its switch');check(state.budgetUsed===rawAggregates.month.apiCost-(scope==='budget'?3:0),'budget follows only its switch');details=document.querySelector('[data-model-statistics="'+key+'"]');[...details.querySelectorAll('input')].find(n=>n.getAttribute('aria-label').endsWith(' · '+label)).click();await wait(()=>!state.config.modelStatistics?.[key]);}
 const views=[];for(const width of [840,560,360]){document.getElementById('root').style.width=width+'px';for(const label of ['概览','计费统计','额度','用量','价格','显示']){await tab(label);await wait(()=>!document.querySelector('#root .cm-loading'));const root=document.getElementById('root');check(root.scrollWidth<=root.clientWidth+2,'horizontal overflow: '+label+' at '+width);views.push(label+'/'+width);}await tab('价格');for(const label of ['模型定价','参考价格表','同步与规则']){[...document.querySelectorAll('.cm-pricing-nav [role=tab]')].find(n=>n.textContent===label).click();await settle();check(document.getElementById('root').scrollWidth<=document.getElementById('root').clientWidth+2,'pricing subview overflow '+label+'/'+width);}}
 document.getElementById('root').style.width='';await tab('价格');[...document.querySelectorAll('.cm-pricing-nav [role=tab]')].find(n=>n.textContent==='模型定价').click();await settle();document.querySelector('[data-model-statistics]').open=true;
-check(window.fixtureErrors.length===0,window.fixtureErrors.join(';'));result.textContent='PASS settings: three independent model switches, reversible exclusions, all six settings tabs and three pricing views at 840/560/360px';
+check(window.fixtureErrors.length===0,window.fixtureErrors.join(';'));result.textContent='PASS settings: three independent model switches, reversible exclusions, usage, pricing and display layouts at 840/560/360px';
 }catch(error){result.textContent='FAIL '+error.message;throw error}};
 document.getElementById('settings-check').onclick=()=>window.runSettingsChecks().catch(()=>{});
 window.runPricingDensityChecks=async()=>{const result=document.getElementById('result');result.textContent='Running pricing density and scroll checks';try{

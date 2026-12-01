@@ -90,3 +90,61 @@ node test/codex-subscription-published.mjs
 3.2.4 新增权限限制的公开错误分类，在登录完成后清理账号额度缓存，并在失败冷却结束后重新获取额度。新增检查覆盖普通 403、设备及购买限制说明经 RPC 传递、错误正文脱敏、登录未完成及完成后的缓存处理，以及缓存仍在有效期内时强制刷新失败、冷却结束后的正常重读。所有输入使用合成数据，外部请求数为 0。
 
 兼容基线更新为 3.2.4，两个既有宿主的 CI 矩阵均加入该实际发布包。
+
+### 2026-11-16：billion-context 0.1.215、dsh-codex-subscription 3.2.17 / 3.2.18
+
+两类插件接口指纹保持一致。billion-context 0.1.215 的原生与代理计费、原版 CLI 自动接入、重试、摘要、子代理、回放和重启检查通过。dsh-codex-subscription 3.2.17、3.2.18 的发布包 RPC、额度解析、刷新、账号缓存切换、认证错误和取消检查通过。测试使用本机服务与合成数据，外部请求为 0。基线和 CI 更新至 0.1.215、3.2.18。
+
+### 2026-11-15：billion-context 0.1.214
+
+处理 github-actions[bot] 在 [#504](https://github.com/Han-1413141/dsh-cost-meter/issues/504) 报告的五个接入函数变化。新版拆分首字节与响应体超时，调整摘要日志、错误响应清理，以及原生请求的代理选项和预填充请求头处理。
+
+SHA-512 校验、静态契约检查和实际发布包回归通过：原生及代理计费、四种协议、摘要、重试、缓存、父子会话、API/Plan、历史回放、重启、取消、预填充及本地拒绝请求，另验证原版 CLI 自动接入。测试仅使用合成数据和本机服务，外部模型请求为 0，上游源文件保持原样。本版无需修改计费适配器，基线和 CI 增加 0.1.214。
+
+### 2026-11-17：Codex Subscription 3.2.19 与 Connect 0.2.0-alpha.15
+
+处理 github-actions[bot] 的 [#520](https://github.com/Han-1413141/dsh-cost-meter/issues/520)、[#521](https://github.com/Han-1413141/dsh-cost-meter/issues/521)。两个官方 npm 包的 SHA-512 与元数据一致，静态契约匹配；实际发布包的额度解析、单周和双窗口、账号切换、刷新、失败处理及只读 HTTP/RPC 检查通过。Connect 的记录类型判断函数由打包器重新编号，测试按发布包中的原始声明读取，不改写函数。费用插件运行时代码无需调整。基线与 CI 保留旧版本并加入上述版本，外部账户及模型请求为 0。
+
+### 2026-11-17：billion-context 0.1.216
+
+处理 github-actions[bot] 在 [#524](https://github.com/Han-1413141/dsh-cost-meter/issues/524) 报告的版本变化。官方发布包 SHA-512 校验通过，接入函数指纹未变。实际发布包的原生与代理计费、四种协议、压缩、重试、缓存、父子会话、API/Plan 分类、回放、重启、取消及原版 CLI 自动接入检查通过。检查使用合成数据和本机服务，外部模型请求为 0。现有 v1.9.71 运行时代码已兼容；本次更新兼容基线并将 0.1.216 加入 CI。
+
+### 2026-11-18：Codex Subscription 3.2.21
+
+官方发布包 SHA-512 校验通过，四个额度接入函数语法指纹及静态契约未变。实际发布包的额度解析、单周和双窗口、默认缓存、强制刷新、账号切换、共享请求取消、登录失效及只读 HTTP/RPC 检查通过；测试仅使用合成数据与本机服务，外部账户及模型请求为 0。兼容基线更新至 `3.2.21`，两个既有宿主的 CI 矩阵均保留旧版本并加入 `3.2.21`。
+
+### 2026-11-18：Codex Subscription 3.2.24
+
+[#531](https://github.com/Han-1413141/dsh-cost-meter/issues/531) 报告 `3.2.23`，核对时 npm 最新版为 `3.2.24`。两个发布包均通过额度解析、缓存、账号切换、授权失败恢复和宿主 RPC 回归。新版 `createSubscriptionRpcHandler` 的语法指纹有变化，静态契约检查通过。兼容基线和 CI 更新至 `3.2.24`。
+
+### 2026-11-19：Codex Subscription 3.2.25
+
+[#539](https://github.com/Han-1413141/dsh-cost-meter/issues/539) 报告 `3.2.25` 发布。npm 发布包 SHA-512 与登记值一致，四个额度接口函数的指纹与 `3.2.24` 一致。使用发布包在 DSH `0.2.0-rc.2` 和 `0.2.2-alpha.3` 上验证了两种额度窗口、强制刷新、账号切换、授权失效恢复和宿主 RPC。回归使用本机测试数据，兼容基线和两个 CI 矩阵均已加入 `3.2.25`。
+
+### 2026-11-20：Codex Subscription 3.2.26 与 Connect 0.2.0-alpha.16
+
+[#551](https://github.com/Han-1413141/dsh-cost-meter/issues/551) 与 [#552](https://github.com/Han-1413141/dsh-cost-meter/issues/552) 的 npm 发布包 SHA-512 校验通过。Subscription 移除了 `dsh-home-paths` 依赖。Connect 调整了宿主版本范围并移除了 `./invariant` 导出，其当前宿主声明不再包含 DSH `0.2.0-rc.2`。额度相关的函数指纹一致。Subscription 在两套宿主传输上通过额度解析、刷新和授权失效回归，Connect 通过发布包的额度解析及只读 HTTP 回归。测试使用本机数据。
+
+### 2026-11-21：Codex Subscription 3.2.27
+
+[#560](https://github.com/Han-1413141/dsh-cost-meter/issues/560) 报告 `3.2.27` 发布。npm 发布包 SHA-512 校验通过，静态契约匹配。`createSubscriptionRpcHandler` 仅在 `preferences/update` 分支新增了 `customInstructions` 校验，`usage` 额度分支及 `registerSubscriptionTransport`、`parseCodexUsage`、`createCodexUsageReader` 三个额度函数与 `3.2.26` 一致。使用发布包在 DSH `0.2.0-rc.2` 和 `0.2.2-alpha.3` 上通过额度解析、强制刷新、账号切换、授权失效恢复与宿主 RPC 回归；兼容基线与两套 CI 矩阵已加入 `3.2.27`。测试仅使用本机数据，外部请求为 0。
+
+### 2026-11-22：Codex Subscription 3.2.28
+
+`dsh-codex-subscription@3.2.28` 的 npm 发布包通过 SHA-512 校验，四个额度接口函数的指纹与 `3.2.27` 相同。在 DSH `0.2.0-rc.2` 和 `0.2.2-alpha.3` 的宿主传输组件上，用本地数据验证了额度窗口、强制刷新、账号切换和授权失效恢复。两套 CI 均已加入这个版本。[#569](https://github.com/Han-1413141/dsh-cost-meter/issues/569)
+
+### 2026-11-23：Codex Subscription 3.2.29
+
+`dsh-codex-subscription@3.2.29` 更新了宿主依赖声明，四个额度接入函数与 3.2.28 一致。在 DSH `0.2.0-rc.2` 和 `0.2.2-alpha.3` 的原版传输组件上，实际 npm 发布包通过了单周与双窗口解析、强制刷新、账号切换及授权失效恢复验证。两套 CI 均保留旧版本并加入 3.2.29。[#575](https://github.com/Han-1413141/dsh-cost-meter/issues/575)
+
+### 2026-11-25：Codex Subscription 3.2.30
+
+3.2.30 更新了宿主依赖声明，费用插件使用的额度读取函数指纹与 3.2.29 一致。使用 npm 原包与 DSH `0.2.2-rc.1` 传输组件验证了单周和双窗口额度、手动刷新、账号切换与凭据失效后的恢复。两个既有宿主兼容性任务均保留 3.2.29，并加入 3.2.30。[监控报告 #592](https://github.com/Han-1413141/dsh-cost-meter/issues/592)
+
+### 2026-11-28：Codex Subscription 3.2.33 和 3.2.35
+
+使用两个 npm 发布包和 DSH 0.2.2-alpha.3 的传输组件验证了额度窗口、强制刷新、账号切换和授权失效恢复。3.2.35 将账号切换后的缓存清理移入独立函数，回归测试现执行该版本自带的清理逻辑。监控基线更新至 3.2.35。[监控报告 #602](https://github.com/Han-1413141/dsh-cost-meter/issues/602)
+
+### 2026-11-29：billion-context 0.1.217、0.1.218 与 Codex Subscription 3.2.36
+
+`billion-context` 0.1.217、0.1.218 的 npm 发布包均通过原生与代理计费回归，覆盖摘要、重试、缓存、父子会话、重启后的账本恢复和原版 CLI 自动接入。用 DSH 0.2.0-rc.2 和 0.2.2-alpha.3 的传输组件验证了 `dsh-codex-subscription` 3.2.36 的单周和双窗口额度、强制刷新、账号切换与授权失效处理。测试使用本地数据。兼容基线更新至 0.1.218 和 3.2.36。[#614](https://github.com/Han-1413141/dsh-cost-meter/issues/614) · [#615](https://github.com/Han-1413141/dsh-cost-meter/issues/615)

@@ -21,22 +21,40 @@ import assert from 'node:assert/strict'
 import { javascriptLiteral } from './javascript-literal.mjs'
 import { withClientRegistration } from './client-registration.mjs'
 import { SUBSCRIPTION_CATALOG } from '../lib/subscription-catalog.js'
+import { sidebarLogoGeometry } from './sidebar-logo-geometry.mjs'
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
+// Archive updates can leave only the profile's Zod 3 installed. Both host entry
+// points use this pinned copy for RPC validation and session projections.
+const zodLicense = readFileSync(resolve(projectRoot, 'node_modules/zod/LICENSE'), 'utf8').trim().replace(/\r\n/g, '\n')
+await build({
+  entryPoints: [resolve(projectRoot, 'src/host-zod.js')],
+  outfile: resolve(projectRoot, 'lib/host-zod.js'),
+  bundle: true, platform: 'node', format: 'esm', minify: true, target: 'node20', legalComments: 'inline',
+  banner: { js: '// Generated from src/host-zod.js by scripts/build.mjs.\n/*!\n' + zodLicense + '\n*/' },
+})
+assert.ok(readFileSync(resolve(projectRoot, 'lib/host-zod.js')).length <= 262144, 'host Zod bundle exceeds DSH STORE bound')
+
+// Only routing metadata is needed before the first RPC. Keep wire types in
+// typert.host.js as the single source for validation and the public schema API.
+const { TYPERT } = await import('../lib/typert.host.js')
+const dispatchTable = JSON.stringify(TYPERT, (key, value) =>
+  value?.mode === 'strict' && typeof value.create === 'function' ? value.typeSymbol : value, 2)
+writeFileSync(resolve(projectRoot, 'lib/typert-dispatch.json'), dispatchTable + '\n')
+
 // Worker threads have no DSH module resolver. Ship their dependency graph in
 // one file, including the pure home-path helper, rather than importing host peers.
-await build({ entryPoints: [resolve(projectRoot, 'src/ledger-writer-worker.js')], outfile: resolve(projectRoot, 'lib/ledger-writer-worker.js'),
+await build({ entryPoints: [resolve(projectRoot, 'src/ledger-writer-worker.js')], outfile: resolve(projectRoot, 'lib/ledger-writer-worker.js'), external: ['./provider-prices.js'],
   bundle: true, platform: 'node', format: 'esm', minify: true, target: 'node20', legalComments: 'inline',
   banner: { js: '// Generated from src/ledger-writer-worker.js by scripts/build.mjs; do not edit.' } })
 assert.ok(Buffer.byteLength(readFileSync(resolve(projectRoot, 'lib/ledger-writer-worker.js'))) <= 262144, 'ledger worker exceeds DSH STORE bound')
 
 // A single import installs the local proxy observer before loading price/UI
-// dependencies. Bundle its parser too, avoiding asynchronous dependency loading
-// while the host starts other plugins in parallel.
+// dependencies. Only a matching proxy launch loads the parser.
 await build({ entryPoints: [resolve(projectRoot, 'src/bootstrap.js')], outfile: resolve(projectRoot, 'lib/bootstrap.js'),
   bundle: true, platform: 'node', format: 'esm', external: ['./index.js'], minify: true, target: 'node20', legalComments: 'inline',
-  banner: { js: '// Generated from src/bootstrap.js by scripts/build.mjs; do not edit.\n/*! Bundles Acorn.\n' + readFileSync(resolve(projectRoot, 'node_modules/acorn/LICENSE'), 'utf8').replaceAll('\r\n', '\n') + '\n*/' } })
+  banner: { js: '// Generated from src/bootstrap.js by scripts/build.mjs; do not edit.' } })
 assert.ok(Buffer.byteLength(readFileSync(resolve(projectRoot, 'lib/bootstrap.js'))) <= 262144, 'bootstrap exceeds DSH STORE bound')
 
 const ORDERED_FRAGMENT = /^\d{2}-[a-z0-9-]*\.js$/
@@ -76,11 +94,12 @@ const dictionaryStrings = [...messageKeys, ...Object.values(messages).flatMap(Ob
 const separator = ['|', '~', '^', '`'].find(char => dictionaryStrings.every(value => !value.includes(char)))
 assert.ok(separator && dictionaryStrings.every(value => !value.includes('\0')), 'dictionary needs an unused separator')
 const packedMessages = Object.entries(messages).map(([locale, dict]) => [locale, messageKeys.map(key => dict[key] ?? '\0').join(separator)])
+let packedMessageKeys = messageKeys.join(separator)
 // Repeated phrases consume much of the remaining runtime byte budget.
 // Replace only profitable phrases with unused private-use characters, then
 // restore them before exposing dictionaries. All translations round-trip below.
 const phraseCounts = new Map()
-for (const value of Object.values(messages).flatMap(Object.values)) {
+for (const value of dictionaryStrings) {
   for (const match of value.matchAll(/[A-Za-z][A-Za-z0-9'-]{2,}/g)) {
     phraseCounts.set(match[0], (phraseCounts.get(match[0]) ?? 0) + 1)
   }
@@ -99,6 +118,12 @@ for (const value of Object.values(messages).flatMap(Object.values)) {
     }
   }
 }
+// Camel-case keys share words too; restore their exact spelling before dictionary lookup.
+for (const key of messageKeys) {
+  for (const [word] of key.matchAll(/[A-Z]?[a-z]+|[A-Z]+(?=[A-Z]|$)/g)) {
+    if (word.length >= 3) phraseCounts.set(word, (phraseCounts.get(word) ?? 0) + 1)
+  }
+}
 const phrases = []
 // Token 用 UTF-8 只占 2 字节的区间(拉丁扩展-B),而不是 3 字节的 U+E000 私用区:
 // 每次替换省 1 字节,短短语也因此变得划算。产物贴着 DSH STORE 单文件上限时,
@@ -112,22 +137,24 @@ const phraseBytes = phrase => Buffer.byteLength(phrase)
 const candidates = [...phraseCounts].filter(([, count]) => count >= 2)
   .sort((a, b) => (phraseBytes(b[0]) - TOKEN_BYTES) * b[1] - (phraseBytes(a[0]) - TOKEN_BYTES) * a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
 for (const [phrase] of candidates) {
-  const count = packedMessages.reduce((sum, [, packed]) => sum + packed.split(phrase).length - 1, 0)
+  const count = packedMessages.reduce((sum, [, packed]) => sum + packed.split(phrase).length - 1, packedMessageKeys.split(phrase).length - 1)
   // 短语表里一条的成本是 len + 1(分隔符),每次出现省 (len - TOKEN_BYTES);只收净赚的。
   if (count * (phraseBytes(phrase) - TOKEN_BYTES) <= phraseBytes(phrase) + 1) continue
   const token = String.fromCharCode(tokenBase + phrases.length)
   phrases.push(phrase)
   for (const row of packedMessages) row[1] = row[1].split(phrase).join(token)
+  packedMessageKeys = packedMessageKeys.split(phrase).join(token)
   // U+0180..U+07FF 都是 UTF-8 双字节，实际使用前验证它们未出现在字典中。
   if (phrases.length === tokenLast - tokenBase + 1) break
 }
 const restorePhrases = packed => packed.replace(new RegExp(tokenRange, 'g'), token => phrases[token.charCodeAt(0) - tokenBase])
+assert.deepEqual(restorePhrases(packedMessageKeys).split(separator), messageKeys, 'dictionary packing must preserve every key')
 const unpacked = Object.fromEntries(packedMessages.map(([locale, packed]) => {
   const values = restorePhrases(packed).split(separator)
   return [locale, Object.fromEntries(messageKeys.map((key, i) => [key, values[i]]).filter(([, value]) => value !== '\0'))]
 }))
 assert.deepEqual(unpacked, JSON.parse(JSON.stringify(messages)), 'dictionary packing must preserve every translation')
-src = src.replace(messagesMatch[0], () => `const messageKeys=${javascriptLiteral(messageKeys.join(separator))}.split(${javascriptLiteral(separator)});const messagePhrases=${javascriptLiteral(phrases.join(separator))}.split(${javascriptLiteral(separator)});const MESSAGES=Object.fromEntries(${javascriptLiteral(packedMessages)}.map(([locale,packed])=>{const values=packed.replace(/${tokenRange}/g,token=>messagePhrases[token.charCodeAt(0)-${tokenBase}]).split(${javascriptLiteral(separator)});return [locale,Object.fromEntries(messageKeys.map((key,i)=>[key,values[i]]).filter(([,value])=>value!=="\\0"))]}));\n`)
+src = src.replace(messagesMatch[0], () => `const messagePhrases=${javascriptLiteral(phrases.join(separator))}.split(${javascriptLiteral(separator)});const restoreMessagePhrases=packed=>packed.replace(/${tokenRange}/g,token=>messagePhrases[token.charCodeAt(0)-${tokenBase}]);const messageKeys=restoreMessagePhrases(${javascriptLiteral(packedMessageKeys)}).split(${javascriptLiteral(separator)});const MESSAGES=Object.fromEntries(${javascriptLiteral(packedMessages)}.map(([locale,packed])=>{const values=restoreMessagePhrases(packed).split(${javascriptLiteral(separator)});return [locale,Object.fromEntries(messageKeys.map((key,i)=>[key,values[i]]).filter(([,value])=>value!=="\\0"))]}));\n`)
 // CSS 在源码保留逐行审阅形式；发布时先按 CSS 语法压缩，再嵌入同一客户端。
 // 不删除规则、不调整选择器优先级，所有样式仍在受字节门禁检查的 bundle 内。
 const cssMatch = src.match(/const css = (\[[\s\S]*?\]\.join\('\\n'\))/)
@@ -149,16 +176,25 @@ for (const pattern of [/[a-z-]+:[^;{}]+;?/g, /\.cm-[a-z-]+/g, /var\(--[a-z0-9-]+
 for (const phrase of ['var(--dsw-alias-', '.cm-', 'background:', 'align-items:', 'border-radius:', 'font-size:', 'display:', 'padding:', 'justify-content:', 'margin:', 'gap:', 'font-weight:', 'line-height:', 'border:', 'min-width:', 'max-width:']) {
   cssCounts.set(phrase, compactCss.split(phrase).length - 1)
 }
+// Include recurring declaration values and selector suffixes independently of their property or component.
+for (const pattern of [/(?<=:)[^;{}]+(?=[;{}])/g, /:(?:hover|focus-visible|first-child|last-child)|\[data-[\w-]+/g, /var\(--(?:dsw-alias-[a-z]+-|cm-)/g]) {
+  for (const [phrase] of compactCss.matchAll(pattern)) {
+    if (phrase.length > 4 && !phrase.includes('~')) cssCounts.set(phrase, compactCss.split(phrase).length - 1)
+  }
+}
 const cssCandidates = [...cssCounts].filter(([, count]) => count >= 2).sort((a, b) =>
   (Buffer.byteLength(b[0]) - 2) * (b[1] - 1) - (Buffer.byteLength(a[0]) - 2) * (a[1] - 1) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-const cssPhrases = [], cssTokenBase = 0x0180
-const cssTokenRange = `[${String.fromCharCode(cssTokenBase)}-${String.fromCharCode(cssTokenBase + 255)}]`
+const cssPhrases = [], cssTokenBase = 0x0180, cssTokenCount = 256
+// Prefer unused one-byte markers for the first phrases; preserve the exact CSS on decode.
+const cssAsciiMarkers = ['`', '|', '$', '&', '?', '@'].filter(value => !compactCss.includes(value)).join('')
+const cssTokenRange = `[${cssAsciiMarkers}${String.fromCharCode(cssTokenBase)}-${String.fromCharCode(cssTokenBase + cssTokenCount - 1)}]`
+const cssTokenIndex = token => token.charCodeAt(0) >= cssTokenBase ? token.charCodeAt(0) - cssTokenBase : cssAsciiMarkers.indexOf(token)
 assert.ok(!new RegExp(cssTokenRange).test(compactCss), 'CSS packing markers must be unused')
 let packedCss = compactCss
 // Greedy by measured saving: each round re-counts every candidate in the already
 // packed text (earlier tokens change later counts) and takes the largest positive
 // net gain. Ties keep the deterministic candidate order above.
-while (cssPhrases.length < 256) {
+while (cssPhrases.length < cssTokenCount) {
   let best = null, bestGain = 0
   for (const [phrase] of cssCandidates) {
     const count = packedCss.split(phrase).length - 1, bytes = Buffer.byteLength(phrase)
@@ -166,11 +202,11 @@ while (cssPhrases.length < 256) {
     if (gain > bestGain) { best = phrase; bestGain = gain }
   }
   if (best === null) break
-  packedCss = packedCss.replaceAll(best, String.fromCharCode(cssTokenBase + cssPhrases.length))
+  packedCss = packedCss.replaceAll(best, () => cssAsciiMarkers[cssPhrases.length] ?? String.fromCharCode(cssTokenBase + cssPhrases.length))
   cssPhrases.push(best)
 }
-assert.equal(packedCss.replace(new RegExp(cssTokenRange, 'g'), token => cssPhrases[token.charCodeAt(0) - cssTokenBase]), compactCss)
-src = src.replace(cssMatch[0], () => `const cssPhrases=${javascriptLiteral(cssPhrases.join('~'))}.split("~");const css=${javascriptLiteral(packedCss)}.replace(/${cssTokenRange}/g,token=>cssPhrases[token.charCodeAt(0)-${cssTokenBase}])`)
+assert.equal(packedCss.replace(new RegExp(cssTokenRange, 'g'), token => cssPhrases[cssTokenIndex(token)]), compactCss)
+src = src.replace(cssMatch[0], () => `const cssPhrases=${javascriptLiteral(cssPhrases.join('~'))}.split("~");const css=${javascriptLiteral(packedCss)}.replace(/${cssTokenRange}/g,token=>cssPhrases[token.charCodeAt(0)>=${cssTokenBase}?token.charCodeAt(0)-${cssTokenBase}:${javascriptLiteral(cssAsciiMarkers)}.indexOf(token)])`)
 const result = await transform(withClientRegistration(src), {
   minify: true,
   keepNames: false,
@@ -183,30 +219,53 @@ const result = await transform(withClientRegistration(src), {
 })
 // Separate the registration IIFE from any preceding script in a combined bundle.
 const header = '// Generated client.\n;'
-const outPath = resolve(projectRoot, 'lib/client.js')
+const outPath = resolve(projectRoot, 'lib/client.ui.js')
 writeFileSync(outPath, header + result.code)
 // 字节口径与 test/verify.mjs 的门禁一致(UTF-8 字节而非 UTF-16 字符数,中文文案算多字节)。
 const bytes = Buffer.byteLength(header + result.code, 'utf8')
-console.log(`src/client/*.js (${fragments.length} fragments) -> lib/client.js ${bytes} bytes`)
+console.log(`src/client/*.js (${fragments.length} fragments) -> lib/client.ui.js ${bytes} bytes`)
 if (bytes > 262144) {
-  console.error(`✗ lib/client.js still exceeds 262144 bytes (${bytes})`)
+  console.error(`✗ lib/client.ui.js still exceeds 262144 bytes (${bytes})`)
   process.exit(1)
 }
-console.log('✓ lib/client.js within DSH STORE per-file bound (262144)')
+console.log('✓ lib/client.ui.js within DSH STORE per-file bound (262144)')
+
+// DSH's initial module graph downloads this entry with the host UI.
+const entry = readFileSync(resolve(projectRoot, 'src/client-entry.js'), 'utf8')
+const bootstrap = await transform(withClientRegistration(entry), { minify: true, target: 'es2022', charset: 'utf8' })
+writeFileSync(resolve(projectRoot, 'lib/client.js'), '// Generated from src/client-entry.js by scripts/build.mjs.\n;' + bootstrap.code)
 
 // DSH 0.2.0-rc.2 package-local chunks use the host's require.async contract.
 // Each on-demand screen has readable source and a bounded runtime asset.
-for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'openrouter', 'community', 'pricing', 'display', 'codex', 'peak', 'session-list', 'sidebar-order', 'plan-settings', 'notices', 'local-savings', 'custom']) {
-  let source = readFileSync(resolve(projectRoot, `src/${chunk}/index.js`), 'utf8')
-  if (['peak', 'display', 'pricing'].includes(chunk)) source = source.replace('factory: require => {', 'factory: require => {\n' + readFileSync(resolve(projectRoot, 'lib/peak-timezone.js'), 'utf8').replace(/^export /gm, '') + (chunk === 'peak' ? '' : readFileSync(resolve(projectRoot, 'src/peak/timezone-control.js'), 'utf8')))
+for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'commandcode', 'openrouter', 'community', 'pricing', 'display', 'codex', 'peak', 'session-list', 'sidebar-order', 'plan-settings', 'plan-accounts', 'notices', 'local-savings', 'sidebar-icons', 'agy-quota', 'trae-quota', 'subscriptions-quota', 'footer-chip', 'custom']) {
+  const input = chunk === 'plan-accounts' ? 'src/plan-settings/index.js'
+    : chunk === 'plan-settings' ? 'src/plan-settings/legacy.js' : `src/${chunk}/index.js`
+  let source = readFileSync(resolve(projectRoot, input), 'utf8')
+  if (['peak', 'display', 'pricing'].includes(chunk)) source = source.replace('factory: (require, defineStyles) => {', 'factory: (require, defineStyles) => {\n' + readFileSync(resolve(projectRoot, 'lib/peak-timezone.js'), 'utf8').replace(/^export /gm, '') + (chunk === 'peak' ? '' : readFileSync(resolve(projectRoot, 'src/peak/timezone-control.js'), 'utf8')))
+  if (chunk === 'trae-quota') source = source.replace('/* TRAE_QUOTA_SOURCE */', () => readFileSync(resolve(projectRoot, 'lib/trae-quota.js'), 'utf8').replace(/^export /gm, ''))
+  if (chunk === 'agy-quota') source = source.replace('/* AGY_POOL_SOURCE */', () => readFileSync(resolve(projectRoot, 'lib/agy-link-pool.js'), 'utf8').replace(/^export /gm, ''))
+  if (chunk === 'subscriptions-quota' || chunk === 'codex') source = source.replace('/* SUBSCRIPTIONS_QUOTA_SOURCE */', () => readFileSync(resolve(projectRoot, 'lib/subscriptions-quota.js'), 'utf8').replace(/^export /gm, ''))
   if (chunk === 'pricing') source = source.replace('/* PEAK_PANEL_SOURCE */', readFileSync(resolve(projectRoot, 'src/pricing/peak-panel.js'), 'utf8'))
-  if (chunk === 'plan-settings') source = source.replace('/* SUBSCRIPTION_CATALOG_SOURCE */ {}', () => javascriptLiteral(SUBSCRIPTION_CATALOG))
+  if (chunk === 'plan-accounts') {
+    source = source.replace('/* SUBSCRIPTION_CATALOG_SOURCE */ {}', () => javascriptLiteral(SUBSCRIPTION_CATALOG))
+    const headerFilter = readFileSync(resolve(projectRoot, 'lib/secret-headers.js'), 'utf8').replace('export function', 'function')
+    source = source.replace('/* SECRET_HEADER_FILTER */', () => headerFilter)
+    source = source.replace('/* QUOTA_SECTION_SOURCE */', () => readFileSync(resolve(projectRoot, 'src/plan-settings/quota-section.js'), 'utf8'))
+    source = source.replace('/* CUSTOM_BALANCE_EDITOR_SOURCE */', readFileSync(resolve(projectRoot, 'src/plan-settings/custom-balance.js'), 'utf8'))
+  }
   if (chunk === 'display') {
     source = source.replace('/* DISPLAY_NATIVE_SOURCE */', readFileSync(resolve(projectRoot, 'src/display/native.js'), 'utf8'))
     source = source.replace('/* DISPLAY_APPEARANCE_SOURCE */', readFileSync(resolve(projectRoot, 'src/display/appearance.js'), 'utf8'))
     for (const part of ['parts', 'sidebar', 'controls', 'examples']) source = source.replace(`/* DISPLAY_${part.toUpperCase()}_SOURCE */`, readFileSync(resolve(projectRoot, `src/display/${part}.js`), 'utf8'))
     const styles = await transform(readFileSync(resolve(projectRoot, 'src/display/preview.css'), 'utf8'), { loader: 'css', minify: true })
     source = source.replace("'DISPLAY_STYLE_SOURCE'", () => javascriptLiteral(styles.code))
+  }
+  if (chunk === 'sidebar-icons') {
+    const logos = sidebarLogoGeometry(JSON.parse(readFileSync(resolve(projectRoot, 'src/sidebar-icons/logos.json'), 'utf8')))
+    source = source.replace('/* ICON_LOGOS_SOURCE */ {}', () => javascriptLiteral(logos))
+    source = source.replace('/* ICON_HELPERS_SOURCE */', readFileSync(resolve(projectRoot, 'src/sidebar-icons/presentation.js'), 'utf8').replace(/^export /gm, ''))
+    const styles = await transform(readFileSync(resolve(projectRoot, 'src/sidebar-icons/style.css'), 'utf8'), { loader: 'css', minify: true })
+    source = source.replace("'SIDEBAR_ICONS_STYLE_SOURCE'", () => javascriptLiteral(styles.code))
   }
   if (chunk === 'peak') {
     source = source.replace('/* PEAK_COMPONENT_SOURCE */', readFileSync(resolve(projectRoot, 'src/peak/component.js'), 'utf8'))
@@ -220,7 +279,7 @@ for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'open
   assert.equal(registration?.chunk, `client.${chunk}.js`, `${chunk}: missing or incorrect chunk registration`)
   const result = await transform(withClientRegistration(source), { minify: true, target: 'es2022', charset: 'utf8', legalComments: 'none' })
   const code = ';' + result.code
-  for (const [name, text] of [[`src/${chunk}/index.js`, source], [`lib/client.${chunk}.js`, code]]) {
+  for (const [name, text] of [[input, source], [`lib/client.${chunk}.js`, code]]) {
     if (Buffer.byteLength(text) > 262144) throw new Error(`${name} exceeds the 262144-byte bound`)
   }
   writeFileSync(resolve(projectRoot, `lib/client.${chunk}.js`), code)

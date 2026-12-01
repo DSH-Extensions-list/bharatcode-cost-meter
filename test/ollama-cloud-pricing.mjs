@@ -156,14 +156,14 @@ assert.ok(source.includes('exports.apply = apply'))
 assert.equal(Number(source.match(/const OLLAMA_CLOUD_PEAK_EFFECTIVE_MS = (\d+)/)?.[1]), Date.parse(OLLAMA_CLOUD_PEAK_EFFECTIVE_AT), 'client boundary mirrors the host')
 // The minified bundle is instrumented structurally: the projection is the only
 // two-argument function returning {total:0,api:0} for missing input.
-const bundle = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+const bundle = readFileSync(new URL('../lib/client.ui.js', import.meta.url), 'utf8')
 const usageSplitNames = [...bundle.matchAll(/function ([\w$]+)\(([\w$]+),([\w$]+)\)\{if\(!\2\|\|!\3\)return\{total:0,api:0\}/g)].map(match => match[1])
 assert.equal(usageSplitNames.length, 1, 'shipped bundle contains exactly one usageSplit')
 const exportSites = [...bundle.matchAll(/return ([\w$]+)\.apply=/g)]
 assert.equal(exportSites.length, 1, 'shipped bundle has one module export site')
 const clients = [
   ['src/client', loadClient(source.replace('exports.apply = apply', 'exports.usageSplit = usageSplit; exports.apply = apply'), 'src/client')],
-  ['lib/client.js', loadClient(bundle.replace(exportSites[0][0], `${exportSites[0][0].slice(0, -'.apply='.length)}.usageSplit=${usageSplitNames[0]},${exportSites[0][1]}.apply=`), 'lib/client.js')],
+  ['lib/client.ui.js', loadClient(bundle.replace(exportSites[0][0], `${exportSites[0][0].slice(0, -'.apply='.length)}.usageSplit=${usageSplitNames[0]},${exportSites[0][1]}.apply=`), 'lib/client.ui.js')],
 ]
 
 function hostCost(config, key, tokens, atMs) {
@@ -200,7 +200,7 @@ for (const [model, morning, afternoon] of [['deepseek-v4.1-flash:1017', .15, .30
     near(tierFor(result.entry, at('2026-10-20T13:00:00Z'), DEEPSEEK_PEAK).cacheMiss, afternoon, 'issue #356 afternoon')
   }
   assert.equal(providerPriceEntryFor('ollama-cloud', model, usd.prices, { mode: 'exact' }).priced, false)
-  assert.equal(providerPriceEntryFor('ollama-cloud', model, usd.prices, { overrides: { ['ollama-cloud:' + model]: '__local__' } }).priced, false)
+  assert.equal(providerPriceEntryFor('ollama-cloud', model, usd.prices, { overrides: { ['ollama-cloud:' + model]: '__local__' } }).local, true)
 }
 for (const suffix of [':0000', ':1399', ':free:1017', ':online:1017', ':1017:unknown']) {
   assert.equal(providerPriceEntryFor('ollama-cloud', 'deepseek-v4.1-flash' + suffix, usd.prices).priced, false, suffix)

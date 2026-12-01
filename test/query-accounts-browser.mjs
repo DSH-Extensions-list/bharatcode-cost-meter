@@ -10,12 +10,13 @@ import { javascriptLiteral as literal } from '../scripts/javascript-literal.mjs'
 const req = createRequire(resolve(process.env.DSH_TEST_UI_MODULES ?? '.tmp-context-host/node_modules', '__accounts.cjs'))
 const { chromium } = req('playwright-core')
 const client = readdirSync('src/client').filter(n => n.endsWith('.js')).sort().map(n => readFileSync('src/client/' + n, 'utf8')).join('')
-  .replace('exports.apply = apply', 'exports.accountTest = { CredentialField, CostSection }; exports.apply = apply')
+  .replace('exports.apply = apply', 'exports.accountTest = { CredentialField, CostSection, css }; exports.apply = apply')
 const code = `import React from ${literal(req.resolve('react'))};import{createRoot}from ${literal(req.resolve('react-dom/client'))};
 const h=React.createElement,mainRequire=()=>React;mainRequire.async=async()=>window.accounts;window.__ModuleLoader__={load:m=>window.main=m.factory(mainRequire)};
 ${client}
+const style=document.createElement('style');style.textContent=window.main.accountTest.css;document.head.append(style);
 window.__ModuleLoader__={load:m=>window.accounts=m.factory(()=>React)};
-${readFileSync('lib/client.plan-settings.js', 'utf8')}
+${readFileSync('lib/client.plan-accounts.js', 'utf8')}
 const Component=window.accounts.mount({CredentialField:window.main.accountTest.CredentialField,resolveLocale:c=>c.locale});
 let config=${literal(sanitizeConfig({ locale: 'zh' }))},draft=config,target='balance';const values=new Map();window.writes=[];
 const labels={credentialEdit:'Edit credential',credentialInputHint:'Credential',credentialSave:'Save',credentialSaving:'Saving',credentialClear:'Clear',cancel:'Cancel',credentialNotConfigured:'Not configured',credentialConfiguredOf:'Configured'};
@@ -41,7 +42,7 @@ try {
   await page.goto('http://127.0.0.1:' + server.address().port)
   for (const [target, locale] of [['balance', 'zh'], ['goQuota', 'en'], ['codingPlans.minimax', 'zh'], ['codingPlans.volcengine.ak', 'en']]) {
     await page.evaluate(([target, locale]) => window.start(target, locale), [target, locale])
-    const en = locale === 'en', select = page.getByLabel(en ? 'Account to query and display' : '查询并显示的账号', { exact: true })
+    const en = locale === 'en', select = page.getByLabel(target === 'balance' ? (en ? 'Current account' : '当前账号') : en ? 'Account to query and display' : '查询并显示的账号', { exact: true })
     const add = async label => {
       await page.getByLabel(en ? 'New account name' : '新账号名称', { exact: true }).fill(label)
       await page.getByRole('button', { name: en ? 'Add account' : '添加账号', exact: true }).click()
@@ -54,12 +55,42 @@ try {
     await page.getByLabel('Credential', { exact: true }).fill('TEST-WORK-KEY')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     const work = await select.inputValue()
+    await page.getByLabel(en ? 'Account name' : '账号名称', { exact: true }).fill('Work renamed')
+    await page.getByRole('button', { name: en ? 'Save name' : '保存名称', exact: true }).click()
+    await page.waitForFunction(source => window.saved.queryAccounts?.[source]?.accounts?.some(row => row.label === 'Work renamed'), target.replace(/\.(ak|sk)$/, ''))
     await add('Personal')
     await page.getByRole('button', { name: 'Edit credential', exact: true }).click()
     await page.getByLabel('Credential', { exact: true }).fill('TEST-PERSONAL-KEY')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     const personal = await select.inputValue()
     assert.notEqual(work, personal)
+    for (const width of [735, 320]) {
+      await page.setViewportSize({ width, height: 840 })
+      const layout = await select.evaluate(select => {
+        const editor = select.closest('[data-query-account]')
+        const controls = [...editor.querySelectorAll('button,input,select')].map(n => n.getBoundingClientRect())
+        const rename = editor.querySelector('.cm-account-actions:last-of-type input') ?? editor.querySelector('.cm-account-actions input')
+        const credentials = editor.lastElementChild.getBoundingClientRect()
+        const label = document.createRange()
+        label.selectNodeContents(select.parentElement.firstChild)
+        return {
+          separateLabel: label.getBoundingClientRect().bottom <= select.getBoundingClientRect().top,
+          credentialGap: credentials.top - rename.getBoundingClientRect().bottom,
+          fits: controls.every(r => r.left >= 0 && r.right <= window.innerWidth),
+          overlaps: controls.some((a, i) => controls.slice(i + 1).some(b =>
+            a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)),
+        }
+      })
+      assert.ok(layout.separateLabel && layout.fits && !layout.overlaps && layout.credentialGap >= 8, JSON.stringify({ target, width, layout }))
+    }
+    if (target !== 'balance') {
+      const mark = page.getByRole('checkbox', { name: 'Work renamed', exact: true })
+      assert.equal(await mark.isChecked(), true)
+      await mark.uncheck()
+      await page.waitForFunction(([source, id]) => !window.saved.queryAccounts[source].displayed.includes(id), [target.replace(/\.(ak|sk)$/, ''), work])
+      await mark.check()
+      await page.waitForFunction(([source, id]) => window.saved.queryAccounts[source].displayed.includes(id), [target.replace(/\.(ak|sk)$/, ''), work])
+    }
     await page.getByRole('button', { name: 'Edit credential', exact: true }).click()
     await page.getByLabel('Credential', { exact: true }).fill('UNSAVED-KEY')
     await select.selectOption(work)
@@ -75,7 +106,7 @@ try {
     await page.evaluate(() => { window.failClear = false })
     await page.getByRole('button', { name: en ? 'Remove account' : '移除账号', exact: true }).click()
     await page.waitForFunction(source => window.saved.queryAccounts[source].accounts.length === 1, target.replace(/\.(ak|sk)$/, ''))
-    assert.equal(await select.inputValue(), 'default')
+    assert.equal(await select.inputValue(), target === 'balance' ? work : 'default')
     const writes = await page.evaluate(() => window.writes)
     assert.ok(writes.some(([op, key]) => op === 'set' && key === target + '@' + work))
     assert.ok(writes.some(([op, key]) => op === 'set' && key === target + '@' + personal))
@@ -85,7 +116,7 @@ try {
   await page.evaluate(() => window.integration())
   const balance = page.locator('[data-query-account="balance"]')
   await balance.getByRole('combobox').waitFor()
-  const work = await balance.getByRole('option', { name: 'Work', exact: true }).getAttribute('value')
+  const work = await balance.getByRole('option', { name: 'Work renamed', exact: true }).getAttribute('value')
   await balance.getByRole('combobox').selectOption(work)
   await page.waitForFunction(id => window.saved.queryAccounts.balance.selected === id, work)
   assert.deepEqual(errors, []); assert.deepEqual(external, [])

@@ -344,6 +344,106 @@ try {
   assert.equal((await accountWithoutRoute.service.refreshBalance()).ok, true, 'manual refresh recovers without a settings event')
   await accountWithoutRoute.dispose()
 
+  // Named accounts: empty slots and repeated keys never create a second balance.
+  const multiGroup = { selected: 'account-a1', accounts: [{ id: 'account-a1', label: 'Work' }, { id: 'account-b2', label: 'Personal' }, { id: 'account-c3', label: 'Empty' }] }
+  const aRef = 'DSH_COST_METER_ACCOUNT_BALANCE_ACCOUNT_A1', bRef = 'DSH_COST_METER_ACCOUNT_BALANCE_ACCOUNT_B2'
+  const multiSecrets = { [aRef]: 'TEST-MULTI-A', [bRef]: 'TEST-MULTI-A', DEEPSEEK_BALANCE_API_KEY: 'TEST-MULTI-A' }
+  useHome('multiple-accounts', {}, null, {}, { queryAccounts: { balance: multiGroup } })
+  const multiple = mount({ secrets: multiSecrets, fetchBalance: async (_, init) => init.headers.authorization.endsWith('TEST-MULTI-ERROR') ? new Response('', { status: 401 }) : balanceResponse(12) })
+  let multipleState = (await multiple.service.refreshBalance()).state
+  assert.equal(multipleState.balanceAccounts.length, 1, 'default and named aliases of the same key show one account')
+  assert.equal(multipleState.balanceAccounts[0].id, 'account-a1', 'selected name wins when deduplicating')
+  assert.equal(multiple.requests.length, 1, 'aliases do not repeat the selected balance request')
+  multiSecrets[bRef] = 'TEST-MULTI-B'
+  multiple.emit('credentials/reference-updated', bRef)
+  multipleState = (await multiple.service.refreshBalance()).state
+  assert.equal(multipleState.balanceAccounts.length, 2, 'distinct keys remain separate even with identical balances')
+  assert.ok(multipleState.balanceAccounts.every(row => row.totalBalance === 12))
+  assert.ok(!JSON.stringify(multipleState.balanceAccounts).includes('TEST-MULTI'))
+  stateSchema.parse(multipleState)
+  const beforeRename = multiple.requests.length
+  multipleState = await multiple.service.updateConfig({ queryAccounts: { balance: { ...multiGroup, accounts: multiGroup.accounts.map(row => ({ ...row, label: row.id === 'account-a1' ? 'Work renamed' : row.label })) } } })
+  assert.equal(multipleState.balanceAccounts.find(row => row.id === 'account-a1').label, 'Work renamed')
+  assert.equal(multipleState.balanceAccounts.length, 2, 'renaming keeps the displayed balances')
+  assert.equal(multiple.requests.length, beforeRename, 'renaming does not query unchanged credentials')
+  multiSecrets[bRef] = 'TEST-MULTI-ERROR'
+  multiple.emit('credentials/reference-updated', bRef)
+  multipleState = (await multiple.service.refreshBalance()).state
+  assert.equal(multipleState.balanceAccounts.find(row => row.id === 'account-b2').status, 'error')
+  assert.equal(multipleState.balanceAccounts.find(row => row.id === 'account-a1').status, 'ok')
+  delete multiSecrets[bRef]
+  multiple.emit('credentials/reference-updated', bRef)
+  multipleState = (await multiple.service.refreshBalance()).state
+  assert.equal(multipleState.balanceAccounts.length, 1, 'cleared account disappears from balance rows')
+  await multiple.service.updateConfig({ queryAccounts: { balance: { ...multiGroup, accounts: [multiGroup.accounts[0]] } } })
+  multipleState = (await multiple.service.refreshBalance()).state
+  assert.equal(multipleState.balanceAccounts.length, 1)
+  assert.equal(multipleState.balance.totalBalance, 12)
+  await multiple.dispose()
+
+  useHome('slow-secondary-account', {}, null, {}, { queryAccounts: { balance: multiGroup } })
+  const secondaryGate = deferred(), secondaryEntered = deferred()
+  const slowSecondary = mount({ secrets: { [aRef]: 'TEST-MULTI-A', [bRef]: 'TEST-MULTI-B' },
+    fetchBalance: async (_, init) => { if (init.headers.authorization.endsWith('TEST-MULTI-B')) { secondaryEntered.resolve(); await secondaryGate.promise } return balanceResponse(12) } })
+  try {
+    const reading = slowSecondary.service.getState()
+    await startedWithin(reading)
+    const state = await reading
+    assert.equal(state.balance.status, 'ok')
+    await startedWithin(secondaryEntered.promise)
+  } finally { secondaryGate.resolve(); await slowSecondary.dispose() }
+
+  // Users can explicitly choose the signed-in wallet when a model key is rejected.
+  useHome('model-401-wallet-choice')
+  const rejectedModel = mount({ secrets: { DEEPSEEK_API_KEY: modelKey }, fetchBalance: async () => new Response('', { status: 401 }),
+    account: () => ({ status: 'ready', value: [cnyMain], bonusWallets: [] }) })
+  assert.equal((await rejectedModel.service.refreshBalance()).state.balance.status, 'error')
+  assert.equal(rejectedModel.accountCalls.length, 0, 'auto mode does not fall back after model-key 401')
+  await rejectedModel.service.updateConfig({ balance: { source: 'account' } })
+  assert.equal((await rejectedModel.service.refreshBalance()).state.balance.totalBalance, Number(cnyMain.balance))
+  assert.equal(rejectedModel.requests.length, 1, 'wallet choice stops using the rejected model key')
+  await rejectedModel.dispose()
+
+  useHome('explicit-account', {}, null, {}, { balance: { display: 'both', source: 'account' } })
+  const explicit = mount({ section: { baseURL: 'https://relay.example.com' }, secrets: { DEEPSEEK_API_KEY: modelKey },
+    account: () => ({ status: 'ready', value: [cnyMain], bonusWallets: [] }) })
+  assert.equal((await explicit.service.refreshBalance()).state.balance.currency, 'CNY', 'explicit wallet bypasses an existing model key and its route')
+  assert.equal(explicit.requests.length, 0)
+  const walletCalls = explicit.accountCalls.length
+  explicit.emit('credentials/reference-updated', 'DEEPSEEK_API_KEY')
+  await explicit.service.getState()
+  assert.equal(explicit.accountCalls.length, walletCalls, 'model key updates do not invalidate the chosen wallet')
+  await explicit.service.updateConfig({ balance: { source: 'auto' } })
+  assert.equal((await explicit.service.refreshBalance()).state.balance.status, 'off', 'switching back restores the model endpoint guard')
+  await explicit.service.updateConfig({ balance: { source: 'account' } })
+  assert.equal((await explicit.service.refreshBalance()).state.balance.totalBalance, Number(cnyMain.balance))
+  const explicitPath = join(process.env.DSH_HOME, 'storages/cost-meter/ledger.json')
+  await explicit.dispose()
+  assert.equal(JSON.parse(readFileSync(explicitPath, 'utf8')).config.balance.source, 'account', 'wallet choice survives disk persistence')
+  for (const [label, account] of [['absent', null], ['signed-out', () => null], ['failed', () => ({ status: 'failed' })]]) {
+    useHome('explicit-' + label, {}, null, {}, { balance: { display: 'both', source: 'account' } })
+    const unavailable = mount({ account, accountState: () => 'signed-out', secrets: { DEEPSEEK_API_KEY: modelKey } })
+    const missingWallet = await unavailable.service.refreshBalance()
+    assert.equal(missingWallet.ok, false)
+    assert.equal(missingWallet.state.balance.status, 'error', 'explicit wallet errors remain visible in the balance panel')
+    assert.equal(unavailable.requests.length, 0, 'explicit wallet failure never tries a model key')
+    await unavailable.dispose()
+  }
+
+  // A source switch cancels a pending model request and drops its late response.
+  useHome('switch-pending-wallet')
+  const sourceGate = deferred(), sourceEntered = deferred()
+  let sourceSignal
+  const switching = mount({ secrets: { DEEPSEEK_API_KEY: modelKey }, account: () => ({ status: 'ready', value: [cnyMain], bonusWallets: [] }),
+    fetchBalance: async (_, init) => { sourceSignal = init.signal; sourceEntered.resolve(); await sourceGate.promise; return balanceResponse(999) } })
+  const priorSource = switching.service.refreshBalance()
+  await startedWithin(sourceEntered.promise)
+  await switching.service.updateConfig({ balance: { source: 'account' } })
+  assert.equal(sourceSignal.aborted, true)
+  sourceGate.resolve(); await priorSource
+  assert.equal((await switching.service.refreshBalance()).state.balance.totalBalance, Number(cnyMain.balance))
+  await switching.dispose()
+
   // Selected accounts and the dedicated Key remain independent of model-route changes.
   for (const selected of ['default', 'wallet001']) {
     const selectedRef = selected === 'default' ? 'DEEPSEEK_BALANCE_API_KEY' : 'DSH_COST_METER_ACCOUNT_BALANCE_WALLET001'
@@ -358,17 +458,27 @@ try {
     selectedBalance.emit('settings/document-updated', 'llm-deepseek', 1)
     if (selected !== 'default') selectedBalance.emit('credentials/reference-updated', 'DEEPSEEK_BALANCE_API_KEY')
     await selectedBalance.service.getState()
-    assert.equal(selectedBalance.requests.length, 1, 'model changes do not invalidate an explicit balance source')
+    assert.equal(selectedBalance.requests.filter(row => row.headers.authorization === 'Bearer TEST_SELECTED_KEY').length, 1, 'model changes do not invalidate the selected balance source')
     secrets[selectedRef] = 'TEST_SELECTED_KEY_REPLACED'
     selectedBalance.emit('credentials/reference-updated', selectedRef)
     assert.equal((await selectedBalance.service.getState()).balance.status, 'ok')
-    assert.equal(selectedBalance.requests.at(-1).headers.authorization, 'Bearer TEST_SELECTED_KEY_REPLACED')
+    assert.ok(selectedBalance.requests.some(row => row.headers.authorization === 'Bearer TEST_SELECTED_KEY_REPLACED'))
     delete secrets[selectedRef]
     selectedBalance.emit('credentials/reference-updated', selectedRef)
     assert.equal((await selectedBalance.service.getState()).balance.status, 'off')
-    assert.equal(selectedBalance.requests.length, 2, 'missing selected keys do not use a different wallet')
+    assert.equal(selectedBalance.requests.filter(row => row.headers.authorization.startsWith('Bearer TEST_SELECTED_KEY')).length, 2, 'cleared selected keys are not queried again')
     assert.equal(selectedBalance.accountCalls.length, 0)
     await selectedBalance.dispose()
+  }
+
+  for (const selected of ['default', 'wallet001']) {
+    const ref = selected === 'default' ? 'DEEPSEEK_BALANCE_API_KEY' : 'DSH_COST_METER_ACCOUNT_BALANCE_WALLET001'
+    useHome('account-mode-key-' + selected, {}, null, {}, { balance: { display: 'both', source: 'account' }, queryAccounts: { balance: { selected, accounts: [{ id: 'wallet001', label: 'Other wallet' }] } } })
+    const pinned = mount({ secrets: { [ref]: dedicatedKey }, account: () => ({ status: 'ready', value: [cnyMain], bonusWallets: [] }) })
+    assert.equal((await pinned.service.refreshBalance()).state.balance.currency, 'USD')
+    assert.equal(pinned.requests.at(-1).headers.authorization, 'Bearer ' + dedicatedKey)
+    assert.equal(pinned.accountCalls.length, 0, 'explicit keys retain precedence in account mode')
+    await pinned.dispose()
   }
 
   for (const change of ['key', 'apiKeyEnv', 'baseURL']) {
@@ -560,6 +670,22 @@ try {
   assert.equal(accountResult.state.reconcile.ok, true, '账号用量与官方余额变动接近时不再误报：¥10.08 对 ¥10，而非 ¥0.072 对 ¥10')
   assert.ok(Math.abs(accountResult.state.today.cost - 4.4) < 1e-12, '对账筛选不修改完整账本及第三方费用')
   stateSchema.parse(accountResult.state)
+  // 换余额显示币种只是展示设置:必须保留已取回的余额快照,否则余额行会消失到下次刷新。
+  const accountCallsBefore = reconciled.accountCalls.length
+  const revalued = await reconciled.service.updateConfig({ balance: { currency: 'GBP' } })
+  assert.equal(revalued.config.balance.currency, 'GBP')
+  assert.equal(revalued.balance.status, 'ok', '切换余额显示币种保留已取回的余额')
+  assert.equal(revalued.balance.totalBalance, 90)
+  await new Promise(done => setImmediate(done))
+  assert.equal(reconciled.accountCalls.length, accountCallsBefore, '切换余额显示币种不触发重新查询余额')
+  // 同类的展示/核对开关(官方渠道过滤、点击隐藏、对账)也不改变查询内容,不能清空快照。
+  for (const [patch, label] of [[{ officialChannelOnly: true }, '官方渠道过滤'], [{ quickHide: true }, '点击隐藏'], [{ reconcile: false }, '对账开关']]) {
+    const toggled = await reconciled.service.updateConfig({ balance: patch })
+    assert.equal(toggled.balance.status, 'ok', `${label}保留已取回的余额`)
+    assert.equal(toggled.balance.totalBalance, 90)
+    await new Promise(done => setImmediate(done))
+    assert.equal(reconciled.accountCalls.length, accountCallsBefore, `${label}不触发重新查询余额`)
+  }
   await reconciled.dispose()
 
   // Execute the actual client components against a failed RPC snapshot in both languages.
@@ -583,8 +709,42 @@ try {
     assert.match(row.props.label, /sanitized account failure/)
     const panel = ui.BalancePanel({ state: errorState, api: retry.service, t: ui.makeT(locale), draft: null })
     assert.match(textOf(panel), /sanitized account failure/, '设置页渲染失败原因')
+    const offWithReason = ui.BalancePanel({ state: { ...errorState, balance: { ...errorState.balance, status: 'off', message: 'relay host rejected' } }, api: retry.service, t: ui.makeT(locale), draft: null })
+    assert.match(textOf(offWithReason), /relay host rejected/, 'off 状态携带原因时在设置页可见')
     assert.equal(ui.BalanceRowContent({ state: { ...errorState, balance: { ...errorState.balance, status: 'off' } }, wide: true }), null)
   }
+
+  // 非官方端点消息必须脱敏(不能泄露 userinfo/query/path),且晚到的账号登录在缺事件时可节流自愈。
+  useHome('nonofficial-url-redaction')
+  const leakyRelay = mount({
+    section: { apiKeyEnv: 'DSH_DEEPSEEK_API_KEY', baseURL: 'https://alice:topsecret@relay.example.com/v1/secret?api_key=sk-leak' },
+    secrets: { DSH_DEEPSEEK_API_KEY: modelKey },
+  })
+  const leakyRes = await leakyRelay.service.refreshBalance()
+  assert.equal(leakyRes.state.balance.status, 'off')
+  assert.match(leakyRes.state.balance.message, /relay\.example\.com/)
+  assert.doesNotMatch(leakyRes.state.balance.message, /topsecret|sk-leak|alice|v1\/secret/, 'non-official baseURL message strips credentials, query and path')
+  await leakyRelay.dispose()
+
+  useHome('late-account-signin-recovery')
+  let signedInNow = false
+  let fakeNow = originalNow()
+  Date.now = () => fakeNow
+  const lateSignin = mount({
+    account: () => signedInNow ? { status: 'ready', value: [{ currency: 'CNY', balance: '9.30' }], bonusWallets: [] } : null,
+    accountState: () => signedInNow ? 'credential-stored' : 'signed-out',
+  })
+  const beforeLogin = await lateSignin.service.getState()
+  assert.equal(beforeLogin.balance.status, 'off')
+  signedInNow = true
+  // Advance mock clock past the 3s throttle without emitting credentials/record-updated.
+  fakeNow += 3500
+  const afterLogin = await lateSignin.service.getState()
+  assert.equal(afterLogin.balance.status, 'ok', 'late desktop sign-in recovers without waiting for refreshMinutes')
+  assert.equal(afterLogin.balance.totalBalance, 9.3)
+  assert.equal(afterLogin.balance.currency, 'CNY')
+  await lateSignin.dispose()
+  Date.now = originalNow
 
   console.log('[ok] 账号渠道余额(优先级/脱敏可见错误/重试节流/钱包校验/账号生命周期/取消/磁盘基准/UI 渲染)通过')
 } finally {

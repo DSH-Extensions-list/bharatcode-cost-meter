@@ -18,6 +18,8 @@ import { checkSidebarTextOnly } from './sidebar-text-only-checks.mjs'
 import { checkPlanGauges } from './plan-gauge-checks.mjs'
 import { checkBalanceQuickHide } from './balance-quick-hide-checks.mjs'
 import { checkLocalSavings } from './local-savings-browser-checks.mjs'
+import { checkQuotaDetails } from './quota-details-checks.mjs'
+import { checkSidebarIcons } from './sidebar-icons-browser-checks.mjs'
 
 const modules = resolve(process.env.DSH_TEST_UI_MODULES ?? '.tmp-pr240-host/node_modules')
 const req = createRequire(join(modules, '__display.cjs'))
@@ -27,18 +29,35 @@ const output = resolve('.tmp-display-review'); mkdirSync(output, { recursive: tr
 let saved = sanitizeConfig({ locale: 'zh', exchangeRate: 1, currency: 'CNY', symbol: '¥', sidebarSimple: false, budget: { enabled: true, amount: 100 },
   sidebarModels: { enabled: true }, goQuota: { enabled: false }, quotaStrip: { enabled: true, budget: true, go: false, plans: true }, peakEnabled: true, peakNotice: true })
 const client = readdirSync('src/client').filter(n => n.endsWith('.js')).sort().map(n => readFileSync('src/client/' + n, 'utf8')).join('')
-  .replace('exports.apply = apply', 'exports.preview = { CostSection, parseConfig, SidebarFooter, renderSidebarFooter }; exports.apply = apply')
+  .replace('exports.apply = apply', 'exports.preview = { CostSection, parseConfig, SidebarFooter, renderSidebarFooter, QuotaStrip }; exports.apply = apply')
 const day = { ...zeroDay(), cost: 1.28, apiCost: 1.28 }
 const state = { config: saved, today: day, month: day, total: day, history: [], balance: { status: 'error', message: 'Synthetic balance error' }, codingPlans: {}, budgetUsed: 32 }
+const multiBalances = [{ id: 'account-a1', label: '工作账号', status: 'ok', message: '', fetchedAt: Date.now(), currency: 'USD', totalBalance: 12, grantedBalance: 0, toppedUpBalance: 12 },
+  { id: 'account-b2', label: '个人账号', status: 'ok', message: '', fetchedAt: Date.now(), currency: 'USD', totalBalance: 12, grantedBalance: 0, toppedUpBalance: 12 }]
+if (process.argv.includes('--multi-balance-only') || process.argv.includes('--icons-only')) {
+  saved = sanitizeConfig({ ...saved, queryAccounts: { balance: { selected: 'account-a1', accounts: multiBalances.map(({ id, label }) => ({ id, label })) } } })
+  Object.assign(state, { config: saved, balance: multiBalances[0], balanceAccounts: multiBalances })
+}
+if (process.argv.includes('--icons-only')) {
+  // Synthetic visibility only: include the corner-dot brand without querying a real account.
+  saved = sanitizeConfig({ ...saved, codingPlans: { ...saved.codingPlans, kimi: { ...saved.codingPlans.kimi, enabled: true, display: 'sidebar' } } })
+  state.config = saved
+}
 const code = `
 import * as ReactDOMPortal from ${literal(req.resolve('react-dom'))};import React from ${literal(req.resolve('react'))};import{createRoot}from ${literal(req.resolve('react-dom/client'))};
 const h=React.createElement;
 const tooltipText=value=>Array.isArray(value)?value.map(tooltipText).join(' '):typeof value==='string'||typeof value==='number'?String(value):value?.props?tooltipText(value.props.children):'';
-const mainRequire=name=>name==='react'?React:{Tooltip:({children,label})=>React.cloneElement(children,{'data-test-tooltip':tooltipText(label)})};mainRequire.async=async path=>path==='./client.local-savings.js'?window.localSavingsUI:window.peakUI;
+const mainRequire=name=>name==='react'?React:name==='react-dom'?ReactDOMPortal:{Tooltip:({children,label})=>React.cloneElement(children,{'data-test-tooltip':tooltipText(label)})};mainRequire.async=async path=>{const chunk={'./client.plan-accounts.js':window.planSettingsUI,'./client.local-savings.js':window.localSavingsUI,'./client.peak.js':window.peakUI,'./client.sidebar-icons.js':window.sidebarIconsUI,'./client.footer-chip.js':window.footerChipUI}[path];if(!chunk)throw Error('Unexpected test chunk: '+path);return chunk};
 window.__ModuleLoader__={load:mod=>window.mainUI=mod.factory(mainRequire)};
 ${client}
+window.__ModuleLoader__={load:mod=>window.planSettingsUI=mod.factory(()=>React)};
+${readFileSync('lib/client.plan-accounts.js', 'utf8')}
 window.__ModuleLoader__={load:mod=>window.peakUI=mod.factory(name=>name==='react-dom'?ReactDOMPortal:React)};
 ${readFileSync('lib/client.peak.js', 'utf8')}
+window.__ModuleLoader__={load:mod=>window.sidebarIconsUI=mod.factory(name=>name==='react'?React:{})};
+${readFileSync('lib/client.sidebar-icons.js', 'utf8')}
+window.__ModuleLoader__={load:mod=>window.footerChipUI=mod.factory(name=>name==='react'?React:name==='react-dom'?ReactDOMPortal:{})};
+${readFileSync('lib/client.footer-chip.js', 'utf8')}
 window.__ModuleLoader__={load:mod=>window.localSavingsUI=mod.factory(()=>React)};
 ${readFileSync('lib/client.local-savings.js', 'utf8')}
 window.__ModuleLoader__={load:mod=>window.displayUI=mod.factory(()=>React)};
@@ -54,11 +73,14 @@ window.changeLocale=locale=>window.setConfig({locale});window.setFixtureState=pa
 const api={refreshCodingPlan:async id=>{window.planRefreshes=(window.planRefreshes??0)+1;await new Promise(done=>setTimeout(done,50))},refreshBalance:async()=>{window.balanceRefreshes=(window.balanceRefreshes??0)+1;await new Promise(done=>setTimeout(done,50))},loadDisplay:async()=>Display,loadCommunity:async()=>()=>null,loadPricing:async()=>()=>null,loadStatistics:async()=>()=>null,updateConfig:async patch=>{
   if(window.failSave)throw Error('synthetic save failure');const config=await window.saveConfig(patch);window.patches.push(patch);state={...state,config:parseConfig(config,'config')};return publish()}};
 window.configure=patch=>api.updateConfig(patch);
+api.getQuotaSourceRecovery=async()=>window.savedQuotaSources??{gatewayQuotas:{sources:[]},customBalances:[]};
+api.refreshGoQuota=async()=>{window.goRefreshes=(window.goRefreshes??0)+1};
 api.refreshCustomBalance=async()=>{window.customBalanceRefreshes=(window.customBalanceRefreshes??0)+1};
 window.orderUI.mount({effect:()=>{}},{getSnapshot:()=>({state}),subscribe:fn=>{window.listeners.add(fn);return()=>window.listeners.delete(fn)}},config=>config?.locale??'zh',{updateConfig:patch=>api.updateConfig(patch)});
-function useCost(){const[value,setValue]=React.useState(state);React.useEffect(()=>{window.listeners.add(setValue);return()=>window.listeners.delete(setValue)},[]);return{state:value,status:'ready'}}
+function useCost(){const[value,setValue]=React.useState(state);React.useEffect(()=>{window.listeners.add(setValue);setValue(state);return()=>window.listeners.delete(setValue)},[]);return{state:value,status:'ready'}}
 function FixturePreview(){return window.mainUI.preview.renderSidebarFooter(useCost().state,true,undefined,true)}
 window.attachFixtureSidebar=(container,preview=false)=>createRoot(container).render(preview?h(FixturePreview):h(SidebarFooter,{useCost,api,wide:true}));
+window.attachFixtureStrip=container=>createRoot(container).render(h(window.mainUI.preview.QuotaStrip,{useCost,api}));
 window.attachFixtureRail=container=>{const root=createRoot(container);root.render(h(SidebarFooter,{useCost,api,wide:false}));return()=>root.unmount()};
 function App(){return h(React.Fragment,null,h(CostSection,{useCost,api}),h('div',{id:'actual-sidebar',style:{position:'fixed',left:-2000,width:352,fontSize:14,lineHeight:1.6}},h(SidebarFooter,{useCost,api,wide:true})))}
 const root=createRoot(document.getElementById('root'));window.remount=()=>root.render(h(App,{key:++window.mounts}));window.remount();
@@ -97,7 +119,77 @@ await page.exposeFunction('saveConfig', patch => {
 })
 try {
   await page.goto(url)
-  if (process.argv.includes('--plan-amounts-only')) {
+  if (process.argv.includes('--quota-sidebar-only')) {
+    const sidebar = page.locator('#actual-sidebar')
+    await page.getByRole('tab', { name: '额度', exact: true }).click()
+    const card = page.locator('[data-quota-plan="zai"]')
+    await card.locator('input[type=checkbox]').first().check()
+    await page.waitForFunction(() => window.current().codingPlans.zai.sidebarAfterSuccess === true)
+    assert.equal(await sidebar.locator('[data-cm-plan=zai]').count(), 0)
+    const success = () => page.evaluate(() => window.setFixtureState({ codingPlans: { zai: { status: 'ok', fetchedAt: Date.now(), windows: { fiveHour: { percent: 25 } } } } }))
+    await success()
+    await sidebar.locator('[data-cm-plan=zai]').first().waitFor({ state: 'attached' })
+    await card.locator('.cm-quota-sidebar input').uncheck()
+    await page.waitForFunction(() => window.current().codingPlans.zai.display === 'settings' && window.current().codingPlans.zai.enabled)
+    await page.reload()
+    await success()
+    await page.getByRole('tab', { name: '额度', exact: true }).click()
+    assert.equal(await card.locator('.cm-quota-sidebar input').isChecked(), false)
+    assert.equal(await sidebar.locator('[data-cm-plan=zai]').count(), 0)
+    await card.locator('.cm-quota-sidebar input').check()
+    await sidebar.locator('[data-cm-plan=zai]').first().waitFor({ state: 'attached' })
+    await page.getByRole('button', { name: '+ Fireworks.ai', exact: true }).click()
+    await page.waitForFunction(() => window.current().customBalances.some(row => row.adapter === 'fireworks' && row.request.headers.Authorization.includes('{{FIREWORKS_API_KEY}}')))
+    await page.getByRole('button', { name: '显示设置 →', exact: true }).click()
+    await page.locator('.cm-display').waitFor()
+    await page.evaluate(() => {
+      const panel = document.createElement('div'); panel.className = 'bt-leftcol'
+      panel.innerHTML = '<div class="bt-leftcol-foot"></div>'; document.body.append(panel)
+    })
+    await page.locator('.bt-leftcol .cm-bot-cost-mount [data-cm-plan=zai]').waitFor()
+    assert.equal(await sidebar.locator('[data-cm-plan=zai]').count(), 0)
+    await page.locator('.bt-leftcol').evaluate(node => node.remove())
+    await sidebar.locator('[data-cm-plan=zai]').waitFor({ state: 'attached' })
+    assert.deepEqual(errors, []); assert.deepEqual(external, [])
+    console.log('[ok] Quota signup, successful lookup, visibility persistence, Fireworks preset, Display settings and DS Bot switching')
+  } else if (process.argv.includes('--quota-details-only')) {
+    console.log('[ok] quota details ' + JSON.stringify(await checkQuotaDetails(page, output)))
+    assert.deepEqual(errors, []); assert.deepEqual(external, [])
+  } else if (process.argv.includes('--icons-only')) {
+    await checkSidebarIcons(page, output)
+    assert.deepEqual(errors, []); assert.deepEqual(external, [])
+  } else if (process.argv.includes('--multi-balance-only')) {
+    const rows = multiBalances
+    const list = page.locator('[data-balance-accounts]'), sidebar = page.locator('#actual-sidebar')
+    await list.getByText('工作账号', { exact: true }).waitFor()
+    assert.equal(await list.getByText('$12', { exact: true }).count(), 2)
+    assert.equal(await sidebar.locator('[data-cm-display="balance"]').count(), 2, 'equal balances still have two account rows')
+    await list.getByRole('button', { name: '切换', exact: true }).click()
+    await page.waitForFunction(() => window.current().queryAccounts.balance.selected === 'account-b2')
+    await sidebar.evaluate(n => { n.style.position = 'static'; n.style.left = 'auto' })
+    await page.screenshot({ path: join(output, 'multiple-balances.png'), fullPage: true })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.screenshot({ path: join(output, 'multiple-balances-narrow.png'), fullPage: true })
+    for (const accounts of [[rows[0]], []]) {
+      await page.evaluate(accounts => window.setFixtureState({ balanceAccounts: accounts }), accounts)
+      assert.equal(await sidebar.locator('[data-cm-display="balance"]').count(), 1, 'one account or old snapshots keep the original row')
+      assert.ok(!(await sidebar.locator('[data-cm-display="balance"]').innerText()).includes('工作账号'))
+    }
+    assert.deepEqual(errors, []); assert.deepEqual(external, [])
+    console.log('[ok] multiple balances: list, selection, sidebar, equal amounts, single-account and legacy layout')
+  } else if (process.argv.includes('--balance-source-only')) {
+    const source = page.getByLabel('余额来源', { exact: true })
+    assert.equal(await source.inputValue(), 'auto')
+    await source.selectOption('account')
+    await page.waitForFunction(() => window.current().balance.source === 'account' && window.patches.some(p => p.balance?.source === 'account'))
+    await page.reload()
+    assert.equal(await source.inputValue(), 'account', 'wallet preference survives reopening')
+    await page.screenshot({ path: join(output, 'balance-source.png'), fullPage: true })
+    await source.selectOption('auto')
+    await page.waitForFunction(() => window.current().balance.source === 'auto')
+    assert.deepEqual(errors, []); assert.deepEqual(external, [])
+    console.log('[ok] balance source: selection, autosave, reopening and restoring auto')
+  } else if (process.argv.includes('--plan-amounts-only')) {
     const open = async () => {
       await page.getByRole('tab', { name: '显示', exact: true }).click()
       await page.getByRole('tab', { name: '输入区', exact: true }).click()
@@ -201,8 +293,19 @@ try {
   assert.equal(await page.locator('.cm-display-toggles').count(),0,'visibility controls are only in the right inspector')
   assert.equal(await page.locator('.cm-inspector-layout').getAttribute('aria-expanded'), 'true', 'sidebar layouts start expanded and remain open when selecting components')
   const previews=page.locator('.cm-style-thumbnail')
-  assert.equal(await previews.count(),4)
-  for(const preview of await previews.all()) assert.equal(await preview.locator('.cm-mm-row .cm-bbox-bar').count(),2,'each style preview uses real quota progress rows')
+  assert.equal(await previews.count(),6)
+  await page.locator('.cm-style-thumbnail .cm-icons-row').waitFor()
+  let entryThumbnails=0
+  for(const preview of await previews.all()) {
+    if(await preview.locator('.cm-icons-row').count()) {
+      assert.ok(await preview.locator('.cm-icons-button').count()>0,'Icons preview uses the real icon presentation')
+      assert.equal(await preview.locator('.cm-mm-row .cm-bbox-bar').count(),0,'Icons keeps native details collapsed')
+    } else if(await preview.locator('.cm-style-thumbnail-content > .cm-footer-stack > .cm-btn.small svg').count()) {
+      entryThumbnails++
+      assert.equal(await preview.locator('.cm-mm-row .cm-bbox-bar').count(),0,'Entry keeps native details collapsed behind a single entry button')
+    } else assert.equal(await preview.locator('.cm-mm-row .cm-bbox-bar').count(),2,'each existing style preview retains its real quota progress rows')
+  }
+  assert.equal(entryThumbnails,1,'Entry layout thumbnail renders once')
   const progressRows=await page.evaluate(()=>['standard','compact'].map(mode=>[...document.querySelectorAll('.cm-style-thumbnail .cm-footer-stack'+(mode==='compact'?'.compact':':not(.simple):not(.compact)')+' .cm-mm-row')].map(n=>n.getBoundingClientRect().y)))
   assert.ok(progressRows[0][1]>progressRows[0][0],'standard rows stack vertically')
   assert.ok(Math.abs(progressRows[1][1]-progressRows[1][0])<1,'compact rows sit side by side')
@@ -275,7 +378,9 @@ try {
   const positions=await page.evaluate(()=>[document.querySelector('.cm-preview-sidebar').getBoundingClientRect().right,document.querySelector('.cm-display-inspector').getBoundingClientRect().left])
   assert.ok(positions[1]>positions[0],'style controls are on the right')
   await toggle('balance');await page.waitForFunction(()=>window.current().hideOfficialBalance===true)
-  assert.equal(await page.locator('.cm-sidebar-live [data-cm-display=balance]').getAttribute('data-preview-hidden'),'true','hidden balance remains grey in the current-data preview');assert.equal(await page.locator('#actual-sidebar [data-cm-display=balance]').count(),0)
+  assert.equal(await page.locator('.cm-sidebar-live [data-cm-display=balance]').count(),0,'current-data preview honors hidden balance')
+  assert.equal(await page.locator('#actual-sidebar [data-cm-display=balance]').count(),0)
+  assert.equal(await page.locator('.cm-inspector-state').textContent(),'当前已关闭显示')
   await toggle('balance');await page.waitForFunction(()=>window.current().hideOfficialBalance===false)
   await toggle('budget');await page.waitForFunction(()=>window.current().hideBudget===true);assert.equal(saved.budget.enabled,true)
   await toggle('budget');await page.waitForFunction(()=>window.current().hideBudget===false)
@@ -293,6 +398,9 @@ try {
   await region('输入区');await toggle('strip-go');await page.waitForFunction(()=>window.current().quotaStrip.go===true);assert.equal(saved.goQuota.enabled,false)
   await page.waitForFunction(()=>document.querySelector('.cm-native-input-card').style.borderRadius==='31px')
   await page.getByLabel('调整组件',{exact:true}).selectOption('dock-cost')
+  const subagentSwitch = page.getByRole('switch', { name: '本会话费用包含子代理', exact: true })
+  await subagentSwitch.check(); await page.waitForFunction(() => window.current().includeSubagentCost === true)
+  await subagentSwitch.uncheck(); await page.waitForFunction(() => window.current().includeSubagentCost === false)
   const dockSwitch = page.locator('[data-display-toggle=dock-cost]')
   await dockSwitch.check();await page.waitForFunction(()=>window.current().position==='dock'&&!window.current().hideSessionCostDock)
   await dockSwitch.uncheck();await page.waitForFunction(()=>window.current().position==='off'&&window.current().hideSessionCostDock)

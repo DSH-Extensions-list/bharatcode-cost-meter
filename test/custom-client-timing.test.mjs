@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
 const p=await import('../lib/api-equivalent-pricing.js');
-function client(){let registration;vm.runInNewContext(fs.readFileSync(new URL('../lib/client.js',import.meta.url),'utf8'),{window:{__ModuleLoader__:{load(x){registration=x}}},console,setTimeout,clearTimeout,setInterval,clearInterval});return registration.factory(id=>id==='react'?{createElement:(...args)=>args,Fragment:'fragment',useState:()=>[null,()=>{}],useEffect:()=>{},useMemo:fn=>fn(),useRef:()=>({current:null})}:{Tooltip:()=>null}).__testBilling;}
+function client(){let registration;vm.runInNewContext(fs.readFileSync(new URL('../lib/client.ui.js',import.meta.url),'utf8'),{window:{__ModuleLoader__:{load(x){registration=x}}},console,setTimeout,clearTimeout,setInterval,clearInterval});return registration.factory(id=>id==='react'?{createElement:(...args)=>args,Fragment:'fragment',useState:()=>[null,()=>{}],useEffect:()=>{},useMemo:fn=>fn(),useRef:()=>({current:null})}:{Tooltip:()=>null}).__testBilling;}
 test('shipped browser codec and session merge preserve timed amounts through the actual formatter',()=>{
  const ui=client(),cfg=p.defaultApiEquivalentConfig();
  const summary=p.timedDeepseekEstimate([{provider:'bharatcode',model:'deepseek-v4.1-flash',pricedAtMs:Date.parse('2026-11-06T01:00:00Z'),buckets:{input:1000000,output:0,cacheRead:0}}],cfg);

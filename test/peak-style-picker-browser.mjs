@@ -20,11 +20,13 @@ const client = readdirSync('src/client').filter(n=>n.endsWith('.js')).sort().map
   .replace('exports.apply = apply','exports.picker = { renderSidebarFooter, CornerChips, makeT, css, formatMoneyUsd }; exports.apply = apply')
 const code = `
 import * as ReactDOMPortal from ${literal(req.resolve('react-dom'))};import React from ${literal(req.resolve('react'))};import{createRoot}from ${literal(req.resolve('react-dom/client'))};const h=React.createElement;
-const mainRequire=name=>name==='react'?React:{Tooltip:({children})=>children};mainRequire.async=async()=>window.peakUI;
+const mainRequire=name=>name==='react'?React:{Tooltip:({children})=>children};mainRequire.async=async path=>{const chunk=path==='./client.peak.js'?window.peakUI:path==='./client.sidebar-icons.js'?window.sidebarIconsUI:null;if(!chunk)throw Error('Unexpected test chunk: '+path);return chunk};
 window.__ModuleLoader__={load:mod=>window.mainUI=mod.factory(mainRequire)};
 ${client}
 window.__ModuleLoader__={load:mod=>window.peakUI=mod.factory(name=>name==='react-dom'?ReactDOMPortal:React)};
 ${readFileSync('lib/client.peak.js','utf8')}
+window.__ModuleLoader__={load:mod=>window.sidebarIconsUI=mod.factory(name=>name==='react'?React:{})};
+${readFileSync('lib/client.sidebar-icons.js','utf8')}
 window.__ModuleLoader__={load:mod=>window.displayUI=mod.factory(()=>React)};
 ${readFileSync('lib/client.display.js','utf8')}
 const Display=window.displayUI.mount({effect:()=>{}}),{renderSidebarFooter,CornerChips,makeT,css,formatMoneyUsd}=window.mainUI.picker;
@@ -33,7 +35,7 @@ function App(){const[config,setConfig]=React.useState(base.config);window.curren
 React.useEffect(()=>{const select=document.querySelector('select[aria-label="调整组件"]');if(select){select.value='peak';select.dispatchEvent(new Event('change',{bubbles:true}))}},[]);
 const setDraft=next=>{const value=typeof next==='function'?next(config):next;window.writes++;Promise.resolve(window.persist?window.persist(value):value).then(setConfig)};
 const renderSidebar=(preview,data=base)=>renderSidebarFooter({...data,config:preview},true,undefined,true),renderCorner=data=>h(CornerChips,{useCost:()=>({state:data})});
-return h(React.Fragment,null,h('style',null,css),h('button',{id:'theme',onClick:()=>document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'},'切换深浅色'),h('p',{className:'preview-label'},'本地预览 · 此页调整不会保存到 DSH'),h(Display,{state:{...base,config},draft:config,setDraft,t:makeT(config.locale),locale:config.locale,formatMoneyUsd,renderSidebar,renderCorner,renderStyleSample:renderSidebar,renderModelsSettings:()=>null,onNavigate:()=>{},numInput:(p,change)=>h('input',{className:'cm-input',value:p.value??'',type:'number',onChange:e=>change(Number(e.target.value))}),CURRENCY_PRESETS:{CNY:{symbol:'¥',exchangeRate:7.2},USD:{symbol:'$',exchangeRate:1},EUR:{symbol:'€',exchangeRate:.9}},displayOptions:()=>['sidebar','settings','both','off'].map(v=>h('option',{key:v,value:v},v)),USAGE_POSITION_SWITCHABLE:false}))}
+return h(React.Fragment,null,h('style',null,css),h('button',{id:'theme',onClick:()=>document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'},'切换深浅色'),h('p',{className:'preview-label'},'本地预览 · 此页调整不会保存到 DSH'),h(Display,{state:{...base,config},draft:config,setDraft,t:makeT(config.locale),locale:config.locale,formatMoneyUsd,renderSidebar,renderCorner,renderStyleSample:renderSidebar,renderModelsSettings:()=>null,onNavigate:()=>{},numInput:(p,change)=>h('input',{className:'cm-input',value:p.value??'',type:'number',onChange:e=>change(Number(e.target.value))}),displayOptions:()=>['sidebar','settings','both','off'].map(v=>h('option',{key:v,value:v},v)),USAGE_POSITION_SWITCHABLE:false}))}
 createRoot(document.getElementById('root')).render(h(App));
 `
 const compiled=await build({stdin:{contents:code,resolveDir:process.cwd(),loader:'js'},bundle:true,write:false,platform:'browser',format:'iife'})

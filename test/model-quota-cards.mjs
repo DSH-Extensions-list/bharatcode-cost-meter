@@ -1,3 +1,4 @@
+import { withCustomBalanceEditor } from './custom-balance-editor-fixture.mjs'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFileSync, readdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -7,10 +8,10 @@ import { stateSchema } from '../lib/typert.host.js'
 import { sanitizeConfig, applyConfigPatch, Ledger } from '../lib/store.js'
 
 const sourceDir = new URL('../src/client/', import.meta.url)
-const source = readdirSync(sourceDir).filter(name => name.endsWith('.js')).sort().map(name => readFileSync(new URL(name, sourceDir), 'utf8')).join('')
-const expose = ['SidebarModelCosts', 'sidebarModelRows', 'modelStatsRows', 'MODEL_SIDEBAR_DEFAULTS', 'MODEL_OPEN_KEY', 'QuotaCard', 'useQuotaRefresh', 'QuotasSection', 'PlanQuotaCard', 'GatewayQuotaCard', 'GoQuotaCard', 'GoQuotaSettings', 'CustomBalanceEntryPanel', 'SidebarFooter', 'CornerChips', 'parseConfig', 'makeT', 'CODING_PLAN_ROWS']
+const source = withCustomBalanceEditor(readdirSync(sourceDir).filter(name => name.endsWith('.js')).sort().map(name => readFileSync(new URL(name, sourceDir), 'utf8')).join(''))
+const expose = ['SidebarModelCosts', 'sidebarModelRows', 'modelStatsRows', 'MODEL_SIDEBAR_DEFAULTS', 'MODEL_OPEN_KEY', 'QuotaCard', 'useQuotaRefresh', 'QuotasSection', 'PlanQuotaCard', 'GoQuotaCard', 'GoQuotaSettings', 'CustomBalanceEntryPanel', 'SidebarFooter', 'CornerChips', 'parseConfig', 'makeT', 'CODING_PLAN_ROWS']
 expose.push('CostSection', 'MiniMaxPlanCard')
-expose.push('AccountCredentialLauncher')
+expose.push('AccountCredentialLauncher', 'miniMaxRow', 'miniMaxResetText', 'GATEWAY_PROVIDER_LABELS', 'displayOptions')
 expose.push('quotaPlacementValue', 'quotaPlacementPatch', 'quotaPlacementOptions')
 expose.push('BalancePanel', 'CredentialField', 'parseBalance', 'miniMaxWindowsOf', 'barDirectionOf', 'quotaWindowRow', 'codingPlanWindowLabel', 'codingPlanWindowEntries', 'numInput', 'resolveLocale', 'formatMoneyUsd')
 const element = (type, props, ...children) => ({ type, props: props ?? {}, children })
@@ -253,7 +254,7 @@ const cards = () => withClass(quota.tree, 'cm-quota-list')[0].children.flat()
 const keys = () => cards().map(n => n.props.key)
 assert.deepEqual(keys(), ['gw-gw-0', 'gw-gw-1', 'go', ...e.ui.CODING_PLAN_ROWS.map(r => 'plan-' + r.id), 'cb-0', 'cb-1'])
 assert.equal(writes, 0, '显示和排序不写配置')
-const gateway = e.mount(e.ui.GatewayQuotaCard, cards()[1].props)
+const gateway = e.mount(e.ui.PlanQuotaCard, cards()[1].props)
 gateway.tree.props.onToggleOpen(); await e.flush()
 assert.equal(gateway.tree.props.open, true)
 const beforeExpand = writes
@@ -293,6 +294,15 @@ assert.ok(custom.tree.props.saved, '保存新下标后恢复刷新')
 while (draft.customBalances.length < 8) { btn(quota.tree, t('customBalanceAdd')).props.onClick(); quota.render(quotaProps()) }
 assert.equal(btn(quota.tree, t('customBalanceAdd')).props.disabled, true)
 assert.equal(btn(quota.tree, t('aliyunBalanceAdd')).props.disabled, true)
+btn(quota.tree, t('managerQuotaAdd')).props.onClick()
+quota.render(quotaProps())
+const managerDraft = draft.gatewayQuotas.sources.at(-1)
+assert.equal(managerDraft.type, 'antigravity-manager')
+assert.equal(managerDraft.baseURL, 'http://127.0.0.1:8045')
+assert.deepEqual(plain(managerDraft.includeProviders), ['antigravity'])
+const managerConfig = applyConfigPatch(quotaState.config, { gatewayQuotas: draft.gatewayQuotas })
+assert.deepEqual(managerConfig.errors, [])
+assert.equal(e.ui.parseConfig(managerConfig.config, 'config').gatewayQuotas.sources.at(-1).type, 'antigravity-manager')
 while (draft.gatewayQuotas.sources.length < 4) { e.setNow(1000 + draft.gatewayQuotas.sources.length); btn(quota.tree, t('gatewaySourceAdd')).props.onClick(); quota.render(quotaProps()) }
 assert.equal(btn(quota.tree, t('gatewaySourceAdd')).props.disabled, true)
 
@@ -327,6 +337,17 @@ go.tree.props.onToggleOpen(); await e.flush()
 assert.ok(go.tree.props.configNode)
 assert.equal(go.tree.props.open, true)
 const goSettings = e.ui.GoQuotaSettings(go.tree.props.configNode.props)
+const connection = cards().find(card => card.props.key === 'go').props.connection
+const goProfile = { keyConfigured: true, keySource: 'file', keyRef: 'MY_GO_ROUTE', routeConfigured: true, lastSuccessAt: 1720000000000 }
+for (const locale of ['en', 'zh']) {
+  const render = goQuota => connection.type({ state: { config: { locale }, goQuota } })
+  const connected = render(goProfile)
+  assert.match(textOf(connected), /MY_GO_ROUTE/)
+  assert.ok(nodes(connected).some(n => n.type === 'a' && n.props.href.startsWith('https://opencode.ai/docs/')))
+  assert.match(textOf(connected), /Extra Usage/)
+  assert.match(textOf(render({})), locale === 'en' ? /add a Go provider/ : /添加 Go 提供商/)
+  assert.match(textOf(e.ui.quotaWindowRow(e.ui.makeT(locale), 'weekly', { percent: 95, status: 'rate-limited' }, 'used', true)), locale === 'en' ? /Limit reached/ : /已达限额/)
+}
 for (const select of nodes(goSettings).filter(n => n.type === 'select')) {
   const options = nodes(select).filter(n => n.type === 'option')
   assert.ok(options.every(n => n.props.key), 'Go 选项具有 React 列表标识')
@@ -482,7 +503,7 @@ for (const locale of ['zh', 'en']) {
     clearCredential: async target => { calls.push(['clear', target]); return { ok: true, message: 'cleared' } },
   }
   const panel = env.mount(env.ui.BalancePanel, { state: { balance, config: sanitizeConfig({}) }, api, t })
-  assert.ok(textOf(panel.tree).includes(t('balanceKeyHint')))
+  assert.ok(textOf(panel.tree).includes(t('balanceSourceHint')))
   const launcher = nodes(panel.tree).find(node => node.type === env.ui.AccountCredentialLauncher)
   const input = nodes(env.mount(env.ui.AccountCredentialLauncher, launcher.props).tree).find(node => node.type === env.ui.CredentialField)
   assert.equal(input.props.target, 'balance')
@@ -495,18 +516,22 @@ for (const locale of ['zh', 'en']) {
   assert.equal(password().props.autoComplete, 'new-password')
   assert.equal(password().props.name, 'cm-credential-balance')
   assert.ok(nodes(field.tree).some(node => node.type === 'form'), 'credential belongs to its own form')
-  assert.equal(password().props.value, '', 'stored key is never filled back into the input')
+  assert.equal(password().props.defaultValue, '', 'stored key is never filled back into the input')
   password().props.onChange({ target: { value: 'TEST_CANCELLED_KEY' } }); await env.flush()
   await btn(field.tree, t('cancel')).props.onClick(); await env.flush()
   assert.equal(password(), undefined)
   assert.deepEqual(calls, [], 'opening, typing and cancelling do not save a credential')
   await btn(field.tree, t('credentialEdit')).props.onClick(); await env.flush()
-  assert.equal(password().props.value, '', 'cancelled secret is purged')
+  assert.equal(password().props.defaultValue, '', 'cancelled secret is purged')
   password().props.onChange({ target: { value: 'TEST_BALANCE_UI_KEY' } }); await env.flush()
   const form = nodes(field.tree).find(node => node.type === 'form')
   let prevented = 0
-  form.props.onSubmit({ preventDefault() { prevented++ } })
-  form.props.onSubmit({ preventDefault() { prevented++ } })
+  const entered = { value: 'TEST_BALANCE_UI_KEY' }
+  const submit = { preventDefault() { prevented++; }, currentTarget: { elements: { namedItem: () => entered } } }
+  assert.equal(password().props.value, undefined, 'the typed key is not copied into React props')
+  form.props.onSubmit(submit)
+  form.props.onSubmit(submit)
+  assert.equal(entered.value, '', 'the input is cleared before the credential RPC completes')
   await env.flush()
   assert.equal(prevented, 2)
   assert.equal(password(), undefined, 'successful save removes and purges the password editor')

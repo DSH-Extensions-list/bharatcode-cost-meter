@@ -1,5 +1,15 @@
 # 安装失败与禁用状态
 
+## 发送消息时报 `this._def.shape is not a function`
+
+费用插件 1.9.98 解压更新后，如果配置目录提供的是 Zod 3，会在模型输出前报错。升级到 1.9.99 或更高版本后，完全退出并重新打开 DSH Desktop。使用 DSH Web 时，重启宿主进程并刷新页面。修复版自带校验代码，可以继续使用原会话。[#616](https://github.com/Han-1413141/dsh-cost-meter/issues/616)
+
+## 打开设置时提示 Failed to load plugins
+
+先看报错里的插件名。例如 `@deepseek-ai/dsh-client-ui-settings` 是 DSH 自带的设置界面，`dsh-cost-meter` 是费用插件。[原始反馈](https://github.com/Han-1413141/dsh-cost-meter/discussions/6#discussioncomment-18216016)
+
+更新后出现 `bundle script … failed to load` 时，Desktop 完全退出后重新打开，Web 强制刷新页面。若仍报错，在开发者工具的「网络」中找到报错指向的 `client.js`。若返回 404，核对当前 Profile 运行的 DSH 版本和设置组件的安装情况。若返回 200，查看控制台紧接着出现的第一条脚本错误。反馈时提供 DSH 和费用插件版本、出错插件名、HTTP 状态码和该行错误即可。
+
 ## Desktop 安装与更新
 
 1. 首次启动 DeepSeek Harness Desktop，让应用初始化 `desktop` Profile。在应用中安装 `dsh` 命令，重新打开终端；若同时安装过 npm 版 CLI，用 `Get-Command dsh` 确认命令指向 Desktop 安装目录的 `resources/runtime/cli/bin/dsh.cmd`。也可直接使用该完整路径。
@@ -65,7 +75,7 @@ dsh web
 
 处理:
 
-1. **升级插件并使用宿主插件安装器**:独立运行依赖 `zod` 保持精确锁版；`@deepseek-ai/dsh-credentials`、`@deepseek-ai/dsh-home-paths` 改由宿主通过 peer dependency 提供，避免另装旧版宿主包触发依赖预检（issue #106）。精确锁版能防止版本漂移，但不能保证满足任意年龄阈值；
+1. **升级插件并使用宿主插件安装器。** 从 1.9.99 起，插件随包提供所需的 Zod。运行依赖 `acorn` 使用精确版本，`@deepseek-ai/dsh-credentials`、`@deepseek-ai/dsh-home-paths` 由宿主提供。pnpm 仍会按当前配置检查包的发布时间。[#106](https://github.com/Han-1413141/dsh-cost-meter/issues/106)
 2. 若仍出现年龄限制，可等待该版本达到阈值，或在核实报错中的具体包与版本后，由你决定是否在 profile 的 `pnpm-workspace.yaml`（默认 `$DSH_HOME/profiles/web/pnpm-workspace.yaml`）加入单项排除:
 
 ```yaml
